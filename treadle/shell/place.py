@@ -154,7 +154,7 @@ def make_place(state: Path, clone: Path, place_id: str, commit: str) -> Path:
 
 
 def first_place(state: Path, place_id: str, place: Mapping, items: Path, outcome_repository: str | None = None, remote: str | None = None) -> tuple[Path, str]:
-    """The first place of a run, from an item's `place`. Returns the place and its commit.
+    """The first place of a pick, from an item's `place`. Returns the place and its commit.
 
     A fixture is read from `items / path` and committed into its own clone. A repository's
     commit is fetched into its clone from `remote` (the repository's own remote when not given)
@@ -248,7 +248,7 @@ class SweepReport:
 def sweep(state: Path, keep: Collection[str]) -> SweepReport:
     """Remove every place not named in `keep`. The caller passes every live place, of every line of work.
 
-    Which places belong to which pick is the run ticket's to tie; this removes what it is not told to keep.
+    Which places belong to which pick is for the pick command to tie; this removes what it is not told to keep.
     """
     with _open_places(state) as places:
         with _place_errors():

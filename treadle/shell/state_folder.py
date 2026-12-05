@@ -107,7 +107,7 @@ def identity(fd: int) -> tuple[int, int]:
 
 
 def try_flock(fd: int) -> bool:
-    """Take an exclusive lock on an open file without waiting. False if another holds it; any other failure raises."""
+    """Take an exclusive lock on an open file without waiting. False if another has taken it; any other failure raises."""
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as error:

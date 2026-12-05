@@ -5,7 +5,7 @@ write; the lock's file name) is made by treadle.core.inflight. This module opens
 the lock file (through treadle.shell.state_folder), takes an exclusive flock on it without waiting, reads the ledger
 for the core, and carries out the plan in one ledger write.
 
-The lock is held by the process for the whole pick: the kernel lets it go when
+The process takes the lock for the whole pick: the kernel lets it go when
 the process dies, SIGKILL included, which is how an abandoned pick shows. The
 lock file's descriptor is closed on exec, so a command the
 pick starts cannot keep a dead pick's line open; a fork that does not exec would
@@ -61,7 +61,7 @@ LOCK_ATTEMPTS = 3
 
 
 def try_lock(state: Path, line: str, _after_open: Callable[[], None] | None = None) -> int | None:
-    """Take the line's lock without waiting. Return its descriptor, or None if another holds it.
+    """Take the line's lock without waiting. Return its descriptor, or None if another has taken it.
 
     After the flock the lock file at the path must still be the file locked (core.same_file); if it was
     removed or replaced in between, that lock is worthless, so try again, and refuse after LOCK_ATTEMPTS.
@@ -99,7 +99,7 @@ def _views(ledger: Ledger) -> list[core.PickView]:
 
 @dataclass
 class Pick:
-    """A pick that has started. It holds its line's lock until released."""
+    """A pick that has started. Its line's lock stays taken until released."""
 
     pick: str
     line: str
@@ -136,7 +136,7 @@ def begin_pick(
     Raises LineOpen if a pick is alive on the line, LineHeld if the line awaits a
     ruling. Picks of the line that were started and never ended are written as
     abandoned, in the same ledger write that starts this one. The lock stays
-    held in the returned Pick.
+    taken in the returned Pick.
     """
     line = ticket  # a line of work is its item's ticket
     fd = try_lock(state, line)

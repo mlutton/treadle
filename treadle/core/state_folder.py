@@ -104,11 +104,11 @@ def open_failure(path: str, errno_name: str | None, why: str) -> Refusal:
     return _refuse(FAILED, "cannot_open", f"{path} could not be opened: {why}")
 
 
-LOCK_HELD_ERRNOS = frozenset({"EWOULDBLOCK", "EAGAIN", "EACCES"})  # what flock says when another holds the lock
+LOCK_HELD_ERRNOS = frozenset({"EWOULDBLOCK", "EAGAIN", "EACCES"})  # what flock says when another has taken the lock
 
 
 def lock_is_held(errno_name: str | None) -> bool:
-    """Does this failure of a no-wait lock mean another holds it, as against the lock failing for some other cause?"""
+    """Does this failure of a no-wait lock mean another has taken it, as against the lock failing for some other cause?"""
     return errno_name in LOCK_HELD_ERRNOS
 
 

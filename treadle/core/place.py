@@ -12,7 +12,7 @@ Layout of the state folder, which the ledger's settings name:
     places/<place id>                   one fresh place for one run
 
 A place is made by `git init` and a fetch of one commit; never by cloning a working clone, so it
-sees no reference and no commit of another attempt. After a run the closing commit the record
+sees no reference and no commit of another pick. After a run the closing commit the record
 names is fetched into the clone under `refs/treadle/run/<run id>`, by that commit's id and by no
 other path, and the reference is checked to lead to that commit.
 """
