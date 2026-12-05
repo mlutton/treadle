@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "treadle"
 version = "0.0.0"
-description = "One item in, one run, one outcome out. Early; nothing is stable."
+description = "One item in, one pick, one outcome out. Early; nothing is stable."
 requires-python = ">=3.12"
 dependencies = []
 

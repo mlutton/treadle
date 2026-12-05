@@ -10,7 +10,7 @@ The words for what Treadle takes, does and records. They are Treadle's own: anot
 A written piece of work, never changed once written: what is asked, where it starts, the starting facts, the steps, the cases, the checks and what is outside the work. It has its own id and names no vendor or model.
 
 **Pick**:
-The whole trip through Treadle for one item. It has an id and a folder in the ledger, and it is many runs: one for each starting fact, step and check it reaches, and the judge's.
+The whole trip through Treadle for one item. It has an id and a folder in the ledger, and it is many runs: one for each starting fact, step and check it reaches, and the judge's if it gets that far.
 _Avoid_: attempt (the outcome has a field of that name, which holds what is recorded of the pick as a whole)
 
 **Run**:
@@ -29,13 +29,13 @@ One piece of the item's work, in order: either a command or a role's work, never
 A name for who does a piece of work, in place of a vendor or a model. An item names one for a role step; the judge is a role too, which no item names. Which model does a role's work is the routing file's business (design; not yet built).
 
 **Check**:
-A command in the item, to be run after the steps. Exit code 0 means it is met.
+A command to be run after the steps, written in the item or inherited by it from an earlier item. Exit code 0 means it is met.
 
 **Case**:
 Something the work must meet, as the item writes it: a name, what is given, when, then, and the test that pins it.
 
 **Judge**:
-The role that gives a verdict on a pick, in the pick's last run, once every fact, step and check has run to its end. The shapes hold its verdict; running it is design; not yet built.
+The role that gives a verdict on a pick, in the pick's last run, once every starting fact is met, every step has exited 0 and every check has run to its end; a failed check still goes to the judge. The shapes hold its verdict; running it is design; not yet built.
 _Not the same as_: middle-path's Judge, which is a fresh session that settles one disputed finding.
 
 **Verdict**:
@@ -73,7 +73,7 @@ The ticket an item is for. A chain of items for one ticket shares one line. The 
 The state of a line of work whose lock is not taken and which awaits no ruling.
 
 **Open**:
-The state of a line of work whose lock is taken: a pick is alive on it. No new pick may start.
+The state of a line of work whose lock is taken, which a living pick keeps. No new pick may start. Reading a line's status also takes the lock, for an instant.
 
 **Held**:
 The state of a line of work that awaits a ruling: after an ending of `ejected` or `reshape`, or after fix endings in a row up to a limit (2 unless the caller gives another). Another ending before the limit starts the count again. No new pick may start.
@@ -85,7 +85,7 @@ _Avoid_: "held" for a lock; a lock is taken
 A folder of files, kept beside the items, that a first place can be made from. It has a repository name of its own, `fixture:<path>`.
 
 **Place**:
-Two things in Treadle, told apart here. An item's `place` field says where the work starts: a fixture, a repository with a starting commit, or an earlier outcome. A place on disk is a fresh folder under the state folder, made from one commit for one run. Shuttle's Place entry is the other: Shuttle's own word for the working copy a run is given.
+Two things in Treadle, told apart here. An item's `place` field says where the work starts: a fixture, a repository with a starting commit, or an earlier outcome. A place on disk is a fresh folder made from one commit: for a pick, under the state folder and for one run; for the `place` command, at the folder the caller names. Shuttle's Place entry is the other: Shuttle's own word for the working copy a run is given.
 
 **Working clone**:
 A bare clone Treadle keeps under the state folder, one for each repository or fixture, from which places are made.
@@ -106,10 +106,10 @@ One line in a pick's append-only file of states: `started`, `running`, `ended`, 
 A pick that was started and never ended and whose line's lock is not taken. The next pick on the line writes that state to it.
 
 **Lock**:
-Two things in Treadle. The line-of-work lock is taken for as long as a pick lives, and decides whether it is alive. The ledger lock is taken for one write. Shuttle's Lock entry is the other: the lock of one run's own run area.
+Two things in Treadle. The line-of-work lock is taken for as long as a pick lives, and decides whether it is alive. The ledger lock is taken for each write, and while the ledger is opened. Shuttle's Lock entry is the other: the lock of one run's own run area.
 
 **Sweep**:
-Removing every place under the state folder that the caller does not name as live. Shuttle's Sweep entry is the other: it removes run areas.
+Removing the places under the state folder that the caller does not name as live. An entry whose name is not in the form of a place id is left and reported. Shuttle's Sweep entry is the other: it removes run areas.
 
 **Request id**:
 The id of one run's request to Shuttle. The outcome names runs by it.
