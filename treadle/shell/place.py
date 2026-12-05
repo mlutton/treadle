@@ -6,7 +6,6 @@ decides nothing the core could decide.
 """
 
 import os
-import shutil
 import subprocess
 import tempfile
 from collections.abc import Collection, Mapping
@@ -269,7 +268,11 @@ def sweep(state: Path, keep: Collection[str]) -> SweepReport:
 
 
 def make_fixture_place(fixture: Path, folder: Path) -> str:
-    """Make a place at `folder` from a fixture folder and return its base commit (the `place` command)."""
+    """Make a place at `folder` from a fixture folder and return its base commit (the `place` command).
+
+    If a step fails after `folder` was made, it is removed through the helper; if the helper cannot, it is
+    left, and the first failure is the one raised.
+    """
     with _place_errors():
         exists, is_folder = state_folder.kind_of(folder) != "missing", state_folder.kind_of(state_folder.real_path(fixture)) == "folder"
     if exists:
@@ -290,7 +293,11 @@ def make_fixture_place(fixture: Path, folder: Path) -> str:
                 _git(folder, *command)
             _git(folder, *core.checkout_args(commit))
         except BaseException:
-            shutil.rmtree(folder)
+            try:
+                with state_folder.open_state(folder.parent) as parent:
+                    parent.remove(folder.name)
+            except state_folder.StateFolderError:
+                pass  # the first failure is the one to report
             raise
     return commit
 
