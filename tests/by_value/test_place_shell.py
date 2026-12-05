@@ -387,18 +387,16 @@ class PlaceCommandCleanUpTests(Base):
     """The `place` command, when a step fails after it made the destination."""
 
     def failing_command(self):
-        folder = self.root / "made"
-        fixture = self.root / "fixture-to-fail"
         from unittest import mock
 
+        folder = self.root / "made"
+        fixture = self.root / "fixture-to-fail"
         fixture.mkdir()
         (fixture / "a.txt").write_text("a", encoding="utf-8")
         return fixture, folder, mock.patch.object(place.core, "checkout_args", return_value=("no-such-command",))
 
     def test_the_destination_it_made_is_removed(self):
         """Pins unchanged behaviour: the destination was removed before."""
-        from unittest import mock
-
         fixture, folder, fail = self.failing_command()
         with fail, self.assertRaises(place.PlaceError):
             place.make_fixture_place(fixture, folder)

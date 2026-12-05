@@ -8,7 +8,7 @@ What it lets through. A module may import the modules of `ALLOWED_IMPORTS` and T
 `os`, `os.path`, `pathlib`, `shutil`, `tempfile`, `fcntl` (`GUARDED_IMPORTS`) and the built-in `open` are not on
 that list: a module has one only through an entry in `MODULE_EXCEPTIONS`, with a reason. `refused_imports` is that
 decision, a plain function on a module's name and what it imports. An entry must be used (`stale_exceptions`): its
-module is there and would be refused something without it. An import only annotations need counts.
+module is there, imports the name, and would be refused something without it. An import only annotations need counts.
 
 The calls themselves are judged in every module, with an exception or not: every call of a wrapped function or
 method must be on `ALLOWED_CALLS` (`WRAPPED`, `BANNED_MODULES` and `BANNED_METHODS` name them), and `Path` methods
@@ -124,7 +124,7 @@ MODULE_EXCEPTIONS = {
         "fcntl": "Ledger._locked locks the ledger repository's folder",
         "open": "Write._do writes a pick's files in the ledger repository",
         "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
-        "pathlib": "from_environment, check_locations and _restore construct Path; _open_at, _read_marker, _restore and Write call Path methods in the ledger repository",
+        "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
     "treadle.shell.place": {
         "os": "_git passes the environment on to git; no file call",
@@ -133,7 +133,7 @@ MODULE_EXCEPTIONS = {
     },
     "treadle.shell.shuttle": {
         "os": "read_kept and run call the disk; run passes the environment on; _stop signals Shuttle's process group",
-        "pathlib": "make_reference, read_record and run construct Path; run and _record_bytes call Path methods on the paths a call names",
+        "pathlib": "make_reference, read_record and run construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
 }
 
@@ -638,17 +638,31 @@ def _judge_attribute(node, aliases, parents, enclosing, found, problems, line, h
     _judge_method_name(attr, node, enclosing, found, problems, line, own)
 
 
+def _imported_or_opened(source: str) -> set[str]:
+    """The roots of the modules `source` imports, and `open` if it names the built-in."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Name) and node.id == "open":
+            found.add("open")
+    return found
+
+
 def stale_exceptions(exceptions: Mapping[str, Mapping[str, str]], sources: Mapping[str, str]) -> list[tuple[str, str]]:
     """The entries of `exceptions` that are not used, given each shell module's source by its dotted name.
 
-    An entry is used when its module is there and is refused something once that one entry is taken away. So an
-    import only annotations need is a use, and a key that guards nothing, or whose module is gone, is stale.
+    An entry is used when its module is there, imports that name (or names `open`), and is refused something once
+    that one entry is taken away. So an import only annotations need is a use; a key that guards nothing, whose
+    module is gone, or whose name the module only reaches through another Treadle module, is stale.
     """
     stale = []
     for module, excepted in exceptions.items():
         for name in excepted:
             without = {**exceptions, module: {key: why for key, why in excepted.items() if key != name}}
-            if module not in sources or set(check_source(sources[module], module, without)[0]) <= set(
+            if module not in sources or name not in _imported_or_opened(sources[module]) or set(check_source(sources[module], module, without)[0]) <= set(
                 check_source(sources[module], module, exceptions)[0]
             ):
                 stale.append((module, name))
@@ -1214,6 +1228,12 @@ class AStaleException(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.stale("import json\n", name), [("treadle.shell.planted", name)])
 
+    def test_a_name_reached_only_through_a_treadle_module_is_not_a_use(self):
+        helper = "from treadle.shell import state_folder\n\n"
+        for use in ("def f(p):\n    return state_folder.Path(p)\n", "def f(p: state_folder.Path):\n    return p\n"):
+            with self.subTest(use):
+                self.assertTrue(self.stale(helper + use, "pathlib"))
+
     def test_a_key_that_guards_nothing_fails(self):
         for source, name in (("import re\n", "re"), ("import json\n", "json"), ("import os.path\n", "os.path")):
             with self.subTest(name):
@@ -1233,7 +1253,6 @@ class AStaleException(unittest.TestCase):
             ("import os.path\n", "os"),
             ("from pathlib import Path\n\ndef f(p: Path):\n    return p\n", "pathlib"),  # annotations only: still a use
             ("def f(p):\n    open(p)\n", "open"),
-            ("from treadle.shell import state_folder\n\ndef f(p):\n    return state_folder.Path(p)\n", "pathlib"),
         ):
             with self.subTest((source, name)):
                 self.assertEqual(self.stale(source, name), [])
