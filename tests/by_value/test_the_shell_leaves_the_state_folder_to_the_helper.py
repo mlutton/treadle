@@ -117,23 +117,23 @@ GUARDED_IMPORTS = frozenset({"fcntl", "os", "os.path", "pathlib", "shutil", "tem
 MODULE_EXCEPTIONS = {
     "treadle.shell.commands": {"pathlib": "annotations only: substitute_support's item_file (its .resolve call is listed in ALLOWED_CALLS)"},
     "treadle.shell.inflight": {
-        "os": "try_lock, Pick.release, begin_pick and line_report close the helper's descriptors; begin_pick reads the process id",
+        "os": "try_lock, Pick.release, begin_pick and line_report close the helper's descriptors; try_lock names open flags; begin_pick reads the process id",
         "pathlib": "annotations only: try_lock, line_report and begin_pick name Path for the state folder",
     },
     "treadle.shell.ledger": {
         "fcntl": "Ledger._locked locks the ledger repository's folder",
         "open": "Write._do writes a pick's files in the ledger repository",
-        "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; git gets the environment",
-        "pathlib": "Ledger._open_at, _read_marker, _restore and Write call Path methods in the ledger repository",
+        "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
+        "pathlib": "from_environment, check_locations and _restore construct Path; _open_at, _read_marker, _restore and Write call Path methods in the ledger repository",
     },
     "treadle.shell.place": {
         "os": "_git passes the environment on to git; no file call",
-        "pathlib": "annotations only: the clone, state, fixture and place paths (its Path method calls are listed in ALLOWED_CALLS)",
+        "pathlib": "annotations only: no function constructs a Path (the module's Path method calls are listed in ALLOWED_CALLS)",
         "tempfile": "make_fixture_place makes the `place` command's scratch folder",
     },
     "treadle.shell.shuttle": {
-        "os": "read_kept and run call the disk; run passes the environment on and stops Shuttle's process group",
-        "pathlib": "run, make_reference and _record_bytes call Path methods on the paths a call names",
+        "os": "read_kept and run call the disk; run passes the environment on; _stop signals Shuttle's process group",
+        "pathlib": "make_reference, read_record and run construct Path; run and _record_bytes call Path methods on the paths a call names",
     },
 }
 
@@ -1171,7 +1171,6 @@ class TheShellLeavesTheStateFolderToTheHelper(unittest.TestCase):
             for name, reason in excepted.items():
                 with self.subTest((module, name)):
                     self.assertGreater(len(reason.split()), 3)
-
 
     def test_every_private_name_of_path_on_this_python_is_banned_or_known_to_be_text_only(self):
         import pathlib

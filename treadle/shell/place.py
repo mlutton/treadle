@@ -268,7 +268,11 @@ def sweep(state: Path, keep: Collection[str]) -> SweepReport:
 
 
 def make_fixture_place(fixture: Path, folder: Path) -> str:
-    """Make a place at `folder` from a fixture folder and return its base commit (the `place` command)."""
+    """Make a place at `folder` from a fixture folder and return its base commit (the `place` command).
+
+    If a step fails after `folder` was made, it is removed through the helper; if the helper cannot, it is
+    left, and the first failure is the one raised.
+    """
     with _place_errors():
         exists, is_folder = state_folder.kind_of(folder) != "missing", state_folder.kind_of(state_folder.real_path(fixture)) == "folder"
     if exists:
