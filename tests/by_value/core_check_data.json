@@ -3,10 +3,13 @@
   "core_folder": "treadle/core",
   "core_modules": [
     "commands.py",
+    "inflight.py",
     "ledger.py",
+    "place.py",
     "schema.py",
     "shapes.py",
-    "shuttle.py"
+    "shuttle.py",
+    "state_folder.py"
   ],
   "allowed_names": {
     "collections.abc": [
