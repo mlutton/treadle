@@ -10,9 +10,9 @@ The lock decides whether a pick is alive. The pid and the start time on a starte
 line are written for people to read; no function here looks at them to decide
 anything.
 
-A line of work is `free` (no lock held, nothing awaiting a ruling), `open` (the
-lock is held, so a pick is alive) or `held` (an ejection or a reshape, or a
-run of fix items as long as the limit, awaits a ruling). Open and held both
+A line of work is `free` (no lock taken, nothing awaiting a ruling), `open` (the
+lock is taken, so a pick is alive) or `held` (an ejection or a reshape, or as
+many fix items in a row as the limit, awaits a ruling). Open and held both
 refuse a pick.
 """
 
@@ -87,7 +87,7 @@ def picks_on_line(line: str, views: Sequence[PickView]) -> list[PickView]:
 
 
 def abandoned_picks(line: str, views: Sequence[PickView], lock_held: bool) -> list[PickView]:
-    """The picks a free lock shows to be dead: started, never ended. With the lock held none is judged."""
+    """The picks a free lock shows to be dead: started, never ended. With the lock taken none is judged."""
     if lock_held:
         return []
     return [v for v in picks_on_line(line, views) if _last_state(v) in IN_FLIGHT_STATES]
@@ -120,7 +120,7 @@ def is_held(line: str, views: Sequence[PickView], max_fixes: int = DEFAULT_MAX_F
 def line_status(
     line: str, lock_held: bool, views: Sequence[PickView], max_fixes: int = DEFAULT_MAX_FIXES
 ) -> str:
-    """free, open or held. A held lock means open whatever the ledger says; the ledger never shows a pick alive."""
+    """free, open or held. A taken lock means open whatever the ledger says; the ledger never shows a pick alive."""
     if lock_held:
         return OPEN
     return HELD if is_held(line, views, max_fixes) else FREE

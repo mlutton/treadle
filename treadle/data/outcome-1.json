@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "about": "An outcome, version 1: what one run of one item observed, kept apart from what was claimed. One JSON object. Every field is required and no other field is allowed. A list may be empty. A text is not blank unless it says it may be. Every path is relative to the output folder. The shape cannot say that ejected_because is null unless the ending is ejected, or that role is null when by is command; the run reads those.",
+  "about": "An outcome, version 1: what one pick of one item observed, kept apart from what was claimed. One JSON object. Every field is required and no other field is allowed. A list may be empty. A text is not blank unless it says it may be. Every path is relative to the output folder. The shape cannot say that ejected_because is null unless the ending is ejected, or that role is null when by is command; the pick reads those.",
   "defs": {
     "hex40": {
       "kind": "pattern",
@@ -156,10 +156,10 @@
           "name": "routing_sha256",
           "kind": "ref",
           "ref": "hex64",
-          "about": "The routing file's sha256 at run time."
+          "about": "The routing file's sha256 at the time of the pick."
         }
       ],
-      "about": "This attempt."
+      "about": "This pick."
     },
     {
       "name": "runs",
