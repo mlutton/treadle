@@ -15,7 +15,7 @@ Layout, one folder per pick:
     picks/<pick id>/outcome.json     the outcome, written once
     picks/<pick id>/ruling-<n>.json  one per ruling, each written once
 
-Every write is one git commit, made here while the ledger lock is held (an
+Every write is one git commit, made here while the ledger lock is taken (an
 exclusive flock on the ledger folder itself, so it makes no file). A failed write
 raises and puts picks/ back to the last commit. Readers read the last commit,
 never the folder on disk, so a half-finished write is not seen as current. There

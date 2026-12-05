@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "about": "An item, version 1: one piece of work for one run, never changed once written. One JSON object. Every field is required and no other field is allowed. A list may be empty unless it says it may not. A text is not blank unless it says it may be. The item names no vendor, no model and no field of Shuttle's: which model does a role's work is the routing file's business, and how Treadle asks Shuttle is Treadle's. `request` is the line of work: a fix chain shares it. Treadle sends `request` and `sequence` to Shuttle as its thread and round.",
+  "about": "An item, version 1: one piece of work for one pick, never changed once written. One JSON object. Every field is required and no other field is allowed. A list may be empty unless it says it may not. A text is not blank unless it says it may be. The item names no vendor, no model and no field of Shuttle's: which model does a role's work is the routing file's business, and how Treadle asks Shuttle is Treadle's. `request` is the line of work: a fix chain shares it. Treadle sends `request` and `sequence` to Shuttle as its thread and round.",
   "defs": {
     "id": {
       "kind": "pattern",
@@ -120,7 +120,7 @@
           "about": "Why."
         }
       ],
-      "about": "null for a first item; otherwise the item this one follows and why. The reason is the judge's or a person's claim; what the earlier attempt observed is in earlier_observed."
+      "about": "null for a first item; otherwise the item this one follows and why. The reason is the judge's or a person's claim; what the earlier pick observed is in earlier_observed."
     },
     {
       "name": "ask",
@@ -179,7 +179,7 @@
               "name": "closing_commit",
               "kind": "ref",
               "ref": "hex40",
-              "about": "The closing commit of the earlier attempt's last run."
+              "about": "The closing commit of the earlier pick's last run."
             }
           ],
           "about": "An earlier outcome, named by path and sha256, and the closing commit the work starts from, or null."
@@ -362,7 +362,7 @@
           }
         ]
       },
-      "about": "Commands Treadle runs after the steps; exit code 0 is met. A fix item may not restate a check it inherits, and a new check needs a name no ancestor uses; that needs the ancestors and is read by Treadle when it runs, not by the shape."
+      "about": "Commands Treadle runs after the steps; exit code 0 is met. A fix item may not restate a check it inherits, and a new check needs a name no ancestor uses; that needs the ancestors and is read by Treadle during the pick, not by the shape."
     },
     {
       "name": "inherits_checks_from",
@@ -404,7 +404,7 @@
           }
         ]
       },
-      "about": "What the earlier attempt observed, for a fix item: each fact, step and check that did not end as the item wished, with its exit code and the tail of its output. Observed, never claimed; the judge's reasons are in parent.reason. Empty for a first item."
+      "about": "What the earlier pick observed, for a fix item: each fact, step and check that did not end as the item wished, with its exit code and the tail of its output. Observed, never claimed; the judge's reasons are in parent.reason. Empty for a first item."
     },
     {
       "name": "outside",
