@@ -93,6 +93,14 @@ Also not claimed: a `.pyc` made on purpose for a real module (an unchecked-hash 
 header, in `__pycache__`) runs in place of that module's source and is not read; it needs bytecode
 compiled from other source, which an ordinary run does not produce.
 
+Every core file is read as bytes and judged as Python will run it, so a reviewer can read the core as it
+is written: a file is refused when it declares a source encoding (PEP 263, a `coding:` or `coding=`
+comment on its first line, or its second when the first holds only a comment or nothing) other than
+UTF-8 or a name Python treats as UTF-8 (`utf-8`, `utf8`, `UTF-8`), and when its bytes are not valid
+UTF-8. A file that opens with a UTF-8 byte order mark is let through, as Python lets it through. Text
+under another encoding could hide an import from the check that Python still runs (`# coding: utf-7`
+turns `+AAo-` into a line break). One line names the file and the fix.
+
 `check_source` is the checking logic: source text, a module's dotted name and the rules in, a list
 of problems out. The tests of the check feed it planted modules judged by a fixed table inside this
 file (`TEST_RULES`), never the repository's data file; the last tests read the data file and walk
@@ -101,6 +109,7 @@ the real core. These tests read source text and start no process.
 
 import ast
 import builtins
+import codecs
 import json
 import os
 import re
@@ -388,6 +397,56 @@ def _in_root(rules: Rules, name: str) -> bool:
     return name == rules.root_package or name.startswith(rules.root_package + ".")
 
 
+# PEP 263: the first line, or the second when the first is blank or only a comment.
+_BLANK_OR_COMMENT = re.compile(rb"[ \t\f]*(#.*)?")
+_ENCODING_LINE = re.compile(rb"[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
+
+
+def declared_encoding(raw: bytes) -> str | None:
+    """The source encoding the bytes declare in the way Python reads it, or None when they declare none."""
+    lines = raw.removeprefix(codecs.BOM_UTF8).splitlines()[:2]
+    for number, line in enumerate(lines):
+        found = _ENCODING_LINE.match(line)
+        if found:
+            return found.group(1).decode("ascii")
+        if number == 0 and not _BLANK_OR_COMMENT.fullmatch(line):
+            break
+    return None
+
+
+def is_utf8_name(name: str) -> bool:
+    """Whether `name` is a name for UTF-8 (`utf-8`, `utf8`, `UTF-8`); an unknown name is not."""
+    try:
+        return codecs.lookup(name).name == "utf-8"
+    except LookupError:
+        return False
+
+
+def source_text(raw: bytes) -> tuple[str, str, str]:
+    """A core file's text, and why it is refused with what to do; the reason and fix are empty when it is let
+    through. The file is judged by what Python will run: a declared encoding other than UTF-8, and bytes that
+    are not valid UTF-8, are refused (the text is then empty). A leading byte order mark is let through and
+    not part of the text. A name Python treats as UTF-8 only by a prefix rule (`utf-8-sig`, `utf-8-foo`) is
+    refused too, on purpose: it errs toward refusing, and the fix is to write `utf-8`."""
+    name = declared_encoding(raw)
+    if name is not None and not is_utf8_name(name):
+        return "", f"declares the source encoding {name!r}", "remove the coding line or change it to utf-8, and save the file as UTF-8"
+    try:
+        return raw.decode("utf-8-sig"), "", ""
+    except UnicodeDecodeError as error:
+        return "", f"is not valid UTF-8 ({error.reason} at byte {error.start})", "save the file as UTF-8"
+
+
+def source_refusals(files: dict[str, bytes]) -> list[str]:
+    """What the check refuses in the bytes of the core's files (name to bytes), one line each, sorted by name."""
+    lines = []
+    for name in sorted(files):
+        _, why, fix = source_text(files[name])
+        if why:
+            lines.append(f"{name!r} {why}; {fix}")
+    return lines
+
+
 def imported_names(source: str) -> set[str]:
     """Every name a module binds by an import, at any depth."""
     return {
@@ -398,9 +457,14 @@ def imported_names(source: str) -> set[str]:
     }
 
 
-def import_table(root: Path, modules: list[Path]) -> dict[str, set[str]]:
-    """For each real core module (dotted name), the names it binds by an import."""
-    return {dotted_of(path, root)[0]: imported_names(path.read_text(encoding="utf-8")) for path in modules}
+def import_table(root: Path, texts: dict[Path, str]) -> dict[str, set[str]]:
+    """For each real core module (dotted name), the names it binds by an import, from its text."""
+    return {dotted_of(path, root)[0]: imported_names(text) for path, text in texts.items()}
+
+
+def read_files(modules: list[Path]) -> dict[Path, bytes]:
+    """The bytes of each core file. The shell reads; what they mean is decided by `source_text`."""
+    return {path: path.read_bytes() for path in modules}
 
 
 def _judge_imports(
@@ -966,6 +1030,63 @@ class TheCheckFails(unittest.TestCase):
             self.problems("def (:\n")
 
 
+class TheSourceIsRead(unittest.TestCase):
+    """Tests of the pure decision on a core file's bytes: what Python will run is what the check judges."""
+
+    def refused(self, raw: bytes, said: str) -> None:
+        text, why, fix = source_text(raw)
+        self.assertEqual(text, "")
+        self.assertIn(said, why)
+        self.assertTrue(fix)
+        self.assertEqual(len(source_refusals({"m.py": raw})), 1)
+
+    def test_a_file_declaring_utf_7_is_refused(self):
+        self.refused(b"# coding: utf-7\nx = 1 #+AAo-import subprocess\n", "'utf-7'")  # finding D2
+
+    def test_other_encodings_are_refused(self):
+        for name in ("latin-1", "ascii", "cp1252", "utf-16", "utf-8-sig", "nonsense-codec"):
+            with self.subTest(name=name):
+                self.refused(f"# -*- coding: {name} -*-\nx = 1\n".encode(), repr(name))
+
+    def test_the_declaration_on_the_second_line_counts(self):
+        self.refused(b"#!/usr/bin/env python\n# coding=latin-1\nx = 1\n", "'latin-1'")
+        self.refused(b"\n# coding: latin-1\n", "'latin-1'")
+
+    def test_a_declaration_after_code_or_on_the_third_line_is_not_one(self):
+        # Python reads neither as a declaration, so the file is UTF-8.
+        for raw in (b"x = 1\n# coding: latin-1\n", b"# a\n# b\n# coding: latin-1\n", b"x = '# coding: latin-1'\n"):
+            with self.subTest(raw=raw):
+                self.assertEqual(source_text(raw)[1], "")
+
+    def test_the_names_for_utf_8_are_let_through(self):
+        for name in ("utf-8", "utf8", "UTF-8", "Utf_8", "u8"):
+            with self.subTest(name=name):
+                self.assertEqual(source_text(f"# coding: {name}\nx = 1\n".encode()), (f"# coding: {name}\nx = 1\n", "", ""))
+
+    def test_a_file_with_no_declaration_is_let_through(self):
+        self.assertEqual(source_text("x = 'é'\n".encode()), ("x = 'é'\n", "", ""))
+        self.assertEqual(source_text(b""), ("", "", ""))
+
+    def test_bytes_that_are_not_utf_8_are_refused(self):
+        self.refused(b"x = '\xe9'\n", "not valid UTF-8")
+        self.refused(b"# \xff\n", "not valid UTF-8")
+
+    def test_a_byte_order_mark_before_utf_8_is_let_through(self):
+        # Python imports such a file; the mark is not part of the text, so `ast` parses it.
+        self.assertEqual(source_text(b"\xef\xbb\xbfimport json\n"), ("import json\n", "", ""))
+        self.assertEqual(source_text(b"\xef\xbb\xbf# coding: utf-8\n")[1], "")
+        self.assertEqual(check_source(source_text(b"\xef\xbb\xbfimport json\n")[0], "pkg.core.m", TEST_RULES), [])
+
+    def test_a_byte_order_mark_before_another_encoding_is_refused(self):
+        self.refused(b"\xef\xbb\xbf# coding: latin-1\n", "'latin-1'")
+
+    def test_each_refusal_is_one_line_naming_the_file(self):
+        lines = source_refusals({"b.py": b"# coding: latin-1\n", "a.py": b"\xff", "ok.py": b"x = 1\n"})
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("'a.py' "))
+        self.assertTrue(all("\n" not in line for line in lines))
+
+
 class TheDataFileIsRead(unittest.TestCase):
     """Tests of the data file's reading and of the pure decisions about the layout, over made-up values."""
 
@@ -1106,20 +1227,24 @@ class TheCoreIsFreeOfEffects(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rules, cls.root, cls.modules = load_real(Path(__file__).resolve().parent)
-        cls.table = import_table(cls.root, cls.modules)
+        cls.files = read_files(cls.modules)
+        cls.texts = {path: source_text(raw)[0] for path, raw in cls.files.items()}
+        cls.table = import_table(cls.root, cls.texts)
 
     def test_the_walk_finds_the_core(self):
         self.assertTrue(self.modules, "the core folder holds no module")  # every listed module was found, or the load refused
+
+    def test_every_core_file_is_utf_8_as_python_reads_it(self):
+        self.assertEqual(source_refusals({path.relative_to(self.root).as_posix(): raw for path, raw in self.files.items()}), [])
 
     def test_the_data_is_explained_and_real(self):
         self.assertLessEqual(self.rules.builtins_allowed, BUILTIN_NAMES)
         self.assertTrue(self.rules.private_exceptions)
 
     def test_every_core_module_passes_with_no_exception(self):
-        for path in self.modules:
+        for path, source in self.texts.items():
             module, is_package = dotted_of(path, self.root)
             with self.subTest(module=module):
-                source = path.read_text(encoding="utf-8")
                 self.assertEqual(check_source(source, module, self.rules, is_package, self.table), [])
 
 
