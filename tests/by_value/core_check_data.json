@@ -1,0 +1,78 @@
+{
+  "root": "../..",
+  "core_folder": "treadle/core",
+  "core_modules": [
+    "commands.py",
+    "inflight.py",
+    "ledger.py",
+    "place.py",
+    "schema.py",
+    "shapes.py",
+    "shuttle.py",
+    "state_folder.py"
+  ],
+  "allowed_names": {
+    "collections.abc": [
+      "Collection",
+      "Iterable",
+      "Mapping",
+      "Sequence"
+    ],
+    "dataclasses": [
+      "dataclass",
+      "field"
+    ],
+    "hashlib": [
+      "sha256"
+    ],
+    "json": [
+      "JSONDecodeError",
+      "dumps",
+      "loads"
+    ],
+    "re": [
+      "compile",
+      "fullmatch"
+    ],
+    "typing": [
+      "Any"
+    ]
+  },
+  "builtins_allowed": [
+    "Exception",
+    "RecursionError",
+    "TypeError",
+    "ValueError",
+    "all",
+    "any",
+    "bool",
+    "bytes",
+    "dict",
+    "enumerate",
+    "float",
+    "frozenset",
+    "int",
+    "isinstance",
+    "len",
+    "list",
+    "max",
+    "object",
+    "ord",
+    "property",
+    "round",
+    "set",
+    "sorted",
+    "str",
+    "super",
+    "tuple",
+    "type"
+  ],
+  "dunder_exceptions": {
+    "__init__": "an error class calls super().__init__ with its message",
+    "__name__": "the name of a type, in a refusal's text (type(error).__name__)"
+  },
+  "private_exceptions": {
+    "self._x, cls._x": "a class reads its own private state",
+    "_name (one underscore, a bare name)": "a module's own helper, defined in the module; importing one from another module is refused"
+  }
+}
