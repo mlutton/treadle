@@ -26,7 +26,7 @@ A command in the item, with the exit code and, if wanted, the standard output it
 One piece of the item's work, in order: either a command or a role's work, never both.
 
 **Role**:
-A name an item gives for who does a step, in place of a vendor or a model. Which model does a role's work is the routing file's business (design; not yet built).
+A name for who does a piece of work, in place of a vendor or a model. An item names one for a role step; the judge is a role too, which no item names. Which model does a role's work is the routing file's business (design; not yet built).
 
 **Check**:
 A command in the item, to be run after the steps. Exit code 0 means it is met.
@@ -45,7 +45,7 @@ _Not the same as_: middle-path's Verdict, which is a Tester's judgment on one he
 ### How a pick ends
 
 **Ending**:
-How a pick ended: `pass`, `fix`, `reshape`, `ejected`, `facts_not_met`, `step_failed`, `stopped`, `refused` or `record_refused`. The first three say the judge's verdict stood. A run also has an ending, always called Shuttle's ending; the outcome records it under the same field name, `ending`, inside the run's entry.
+How a pick ended: `pass`, `fix`, `reshape`, `ejected`, `facts_not_met`, `step_failed`, `stopped`, `refused` or `record_refused`. The first three say the judge's verdict stood. A run also has an ending, always called Shuttle's ending (`no_record` when there is no record); the outcome records it under the same field name, `ending`, inside the run's entry.
 _Not the same as_: middle-path's Ending, which is how a round stopped.
 
 **Ejected**:
