@@ -46,13 +46,17 @@ python3 -m treadle place <item file> <folder>
 The destination folder must not exist. The example items and fixtures are in
 `samples/`.
 
+## Coding standards
+
+Two files hold the rules for code. Read `CODING_STANDARDS_SHARED.md` first: it is the standards every repository shares, copied from one source and not edited here. `CODING_STANDARDS.md` holds Treadle's own rules; where the two disagree, the shared file wins. The core check described below is shared in the same way.
+
 ## Where a decision goes and where an effect goes
 
 A decision goes in `treadle/core/`: a plain function on values that returns a value, a named refusal or a plan of effects, and touches no disk, git, process, lock, environment or clock. An effect goes in `treadle/shell/`: it carries a plan out, reports what happened and decides nothing the core could decide. Test every decision and refusal in the core on values, with no folder made and no process started; test effects in the shell on real disk, a few.
 
-`tests/by_value/test_the_core_has_no_effects.py` holds the core to this by reading its source. A core module may import only the standard library modules on the one allow-list at the top of that file, and use only the names listed for each (`json.dumps` passes, `json.codecs` does not); it may import other core modules, and use them only as `module.name`, and nothing else from Treadle (not the shell, not a flat module). It may not use an attribute or name that starts with `_` (a class's own `self._x` and a few listed dunders excepted), or use a built-in that is not on its short list (so not `open`, `print`, `input`, `getattr`, `license`). A new import or name fails until it is added to the list. There is no list of exceptions.
+`tests/by_value/test_the_core_has_no_effects.py` holds the core to this by reading its source. It is the check shared by every repository, copied from one source and never edited here; its docstring states every rule it applies and what it does not claim. What is Treadle's own is its data file beside it, `tests/by_value/core_check_data.json`: the core folder (`treadle/core`), the one list of standard library modules and names a core module may use, the built-ins it may use, and the dunder and underscore exceptions with their reasons. A new import or name fails until it is added to that file, after asking the question the check's docstring poses. There is no list of exceptions for modules.
 
-What the check does not claim: it judges what a core module imports and names, not what its code does with an object it is handed. A core function given a `Path` that calls `path.read_text()`, or given a callable or hook that runs a command, passes. A reviewer looks for exactly that: a core function that calls a method on a handed-in object whose result depends on the world (the disk, a process, the clock, the environment, a lock), or that hands such an object on. The shell hands the core values and plans, never an object that reaches the world. The check does close the routes through the standard library, a core module's own imports, built-ins not on its list, imports below the top of a module or renamed, underscore and frame attributes, `match` class patterns and `treadle` chains that leave the core.
+What the check does not claim (the shared check's docstring says the same): it judges what a core module imports and names, not what its code does with an object it is handed. A core function given a `Path` that calls `path.read_text()`, or given a callable or hook that runs a command, passes. A reviewer looks for exactly that: a core function that calls a method on a handed-in object whose result depends on the world (the disk, a process, the clock, the environment, a lock), or that hands such an object on. The shell hands the core values and plans, never an object that reaches the world. The check does close the routes through the standard library, a core module's own imports, built-ins not on its list, imports below the top of a module or renamed, underscore and frame attributes, `match` class patterns and `treadle` chains that leave the core.
 
 Every module is in the layout. Only `treadle/__init__.py` and `treadle/__main__.py` sit at the package root; `__main__` is the command line and is not checked.
 
@@ -77,7 +81,7 @@ commit. Nothing is pushed. Only pointers and hashes belong in it, never source.
 Run `./checks/all.sh` before handing a change off. It is the one command, takes no arguments and runs from anywhere. It stops at the first failing stage and ends with `check: passed` or `check: failed: <stage>`. Its stages, each under a file-size limit, an address-space limit and a time budget:
 
 - `imports`: every module under `treadle/` imports, and every import written inside a function resolves.
-- `core`: the core has no effects (`tests/by_value/test_the_core_has_no_effects.py`).
+- `core`: the core has no effects (the shared check `tests/by_value/test_the_core_has_no_effects.py`, with Treadle's data in `tests/by_value/core_check_data.json`).
 - `tests`: the whole suite, `python3 -m unittest discover -s tests/by_value`.
 - `tests on X.Y`: the whole suite again for each other version in `checks/python-versions`.
 
