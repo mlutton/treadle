@@ -1,12 +1,12 @@
 """Read a shape from its data file. The judging itself is `treadle/core/schema.py`."""
 
 import json
-from pathlib import Path
 from typing import Any
 
 from treadle.core.schema import SHAPE_FILES, judge, load_document  # noqa: F401  (part of what this module offers)
+from treadle.shell import state_folder
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = state_folder.real_path(__file__).parent.parent / "data"
 
 
 def load_schema(name: str) -> dict[str, Any]:

@@ -383,6 +383,48 @@ class CommandTests(Base):
         self.assertEqual(git(self.root / "one", "for-each-ref"), "")
 
 
+class PlaceCommandCleanUpTests(Base):
+    """The `place` command, when a step fails after it made the destination."""
+
+    def failing_command(self):
+        folder = self.root / "made"
+        fixture = self.root / "fixture-to-fail"
+        from unittest import mock
+
+        fixture.mkdir()
+        (fixture / "a.txt").write_text("a", encoding="utf-8")
+        return fixture, folder, mock.patch.object(place.core, "checkout_args", return_value=("no-such-command",))
+
+    def test_the_destination_it_made_is_removed(self):
+        """Pins unchanged behaviour: the destination was removed before."""
+        from unittest import mock
+
+        fixture, folder, fail = self.failing_command()
+        with fail, self.assertRaises(place.PlaceError):
+            place.make_fixture_place(fixture, folder)
+        self.assertFalse(os.path.lexists(folder))
+
+    def test_a_removal_the_helper_refuses_leaves_the_first_failure_to_be_reported(self):
+        from unittest import mock
+
+        fixture, folder, fail = self.failing_command()
+        refusal = state_folder.StateFolderError(state_folder.core.failure("not_removed", "made", "removed", "stuck"))
+        real_remove, asked = state_folder.Folder.remove, []
+
+        def remove(held, name):
+            if name != "made":  # the snapshot's own scratch folder is removed as usual
+                return real_remove(held, name)
+            asked.append(name)
+            raise refusal
+
+        with fail, mock.patch.object(state_folder.Folder, "remove", remove):
+            with self.assertRaises(place.PlaceError) as raised:
+                place.make_fixture_place(fixture, folder)
+        self.assertEqual(asked, ["made"])
+        self.assertIn("no-such-command", str(raised.exception))
+        self.assertTrue(folder.is_dir())
+
+
 class RemovalSafetyTests(Base):
     def make_victim(self):
         victim = self.root / "victim"

@@ -7,7 +7,8 @@ with a device and mount check. This test reads, with `ast`, every other module u
 What it lets through. A module may import the modules of `ALLOWED_IMPORTS` and Treadle's own, and nothing else.
 `os`, `os.path`, `pathlib`, `shutil`, `tempfile`, `fcntl` (`GUARDED_IMPORTS`) and the built-in `open` are not on
 that list: a module has one only through an entry in `MODULE_EXCEPTIONS`, with a reason. `refused_imports` is that
-decision, a plain function on a module's name and what it imports.
+decision, a plain function on a module's name and what it imports. An entry must be used (`stale_exceptions`): its
+module is there and would be refused something without it. An import only annotations need counts.
 
 The calls themselves are judged in every module, with an exception or not: every call of a wrapped function or
 method must be on `ALLOWED_CALLS` (`WRAPPED`, `BANNED_MODULES` and `BANNED_METHODS` name them), and `Path` methods
@@ -114,10 +115,10 @@ GUARDED_IMPORTS = frozenset({"fcntl", "os", "os.path", "pathlib", "shutil", "tem
 # The shell modules that have one of them: module -> {what (a GUARDED_IMPORTS root, or `open`): why}. Each reason
 # names the functions that need it, so a reader can check whether they still do.
 MODULE_EXCEPTIONS = {
-    "treadle.shell.commands": {"pathlib": "substitute_support resolves the support path an item names"},
+    "treadle.shell.commands": {"pathlib": "annotations only: substitute_support's item_file (its .resolve call is listed in ALLOWED_CALLS)"},
     "treadle.shell.inflight": {
         "os": "try_lock, Pick.release, begin_pick and line_report close the helper's descriptors; begin_pick reads the process id",
-        "pathlib": "annotations and Path values for the state folder and ledger it hands on; no call that reaches the disk",
+        "pathlib": "annotations only: try_lock, line_report and begin_pick name Path for the state folder",
     },
     "treadle.shell.ledger": {
         "fcntl": "Ledger._locked locks the ledger repository's folder",
@@ -127,11 +128,9 @@ MODULE_EXCEPTIONS = {
     },
     "treadle.shell.place": {
         "os": "_git passes the environment on to git; no file call",
-        "pathlib": "make_fixture_place and make_place_from_item call Path methods; clone and place paths",
-        "shutil": "make_fixture_place removes the destination it made, after a failure",
+        "pathlib": "annotations only: the clone, state, fixture and place paths (its Path method calls are listed in ALLOWED_CALLS)",
         "tempfile": "make_fixture_place makes the `place` command's scratch folder",
     },
-    "treadle.shell.schema": {"pathlib": "load_schema reads the shape files in Treadle's own package"},
     "treadle.shell.shuttle": {
         "os": "read_kept and run call the disk; run passes the environment on and stops Shuttle's process group",
         "pathlib": "run, make_reference and _record_bytes call Path methods on the paths a call names",
@@ -272,11 +271,9 @@ ALLOWED_CALLS = {
     ("treadle.shell.ledger", "Ledger.write", "._open"): (1, "the private state of the Write object that Ledger.write made and closes"),
     ("treadle.shell.ledger", "Ledger.write", "._broken"): (1, "the private state of the Write object that Ledger.write made and checks"),
     ("treadle.shell.place", "make_fixture_place", ".mkdir"): (2, f"the scratch clone (in a temporary folder) and the destination of the `place` command: {PLACE_COMMAND}"),
-    ("treadle.shell.place", "make_fixture_place", "shutil.rmtree"): (1, f"the destination the `place` command made itself, after a failure: {PLACE_COMMAND}"),
     ("treadle.shell.place", "make_fixture_place", "tempfile.TemporaryDirectory"): (1, "the `place` command's scratch folder, in the system's temporary folder"),
     ("treadle.shell.place", "make_place_from_item", ".read_bytes"): (1, "the item file named on the command line; nothing refuses one inside the state folder"),
     ("treadle.shell.commands", "substitute_support", ".resolve"): (1, "a support path named in an item, beside the item file; nothing refuses one inside the state folder, and it is only resolved, not opened"),
-    ("treadle.shell.schema", "<module>", ".resolve"): (1, f"the folder of {PACKAGE}"),
     ("treadle.shell.schema", "load_schema", ".read_text"): (1, f"the shape files of {PACKAGE}"),
     ("treadle.shell.shuttle", "make_reference", ".read_bytes"): (1, f"a file Shuttle was asked to keep: {SHUTTLE}"),
     ("treadle.shell.shuttle", "read_kept", "os.open"): (1, f"a file Shuttle kept, read without following a link: {SHUTTLE}"),
@@ -333,13 +330,13 @@ def refused_imports(module: str, imports: Iterable[str], exceptions: Mapping[str
     return refused
 
 
-def _aliases(tree: ast.Module, module: str, problems: list[str]) -> dict[str, str]:
+def _aliases(tree: ast.Module, module: str, problems: list[str], exceptions: Mapping) -> dict[str, str]:
     """The name each import binds, at any depth, to the dotted name it stands for; imports are judged here."""
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                _judge_module_name(alias.name, module, node.lineno, problems)
+                _judge_module_name(alias.name, module, node.lineno, problems, exceptions)
                 if alias.asname:
                     aliases[alias.asname] = alias.name
                 else:
@@ -349,7 +346,7 @@ def _aliases(tree: ast.Module, module: str, problems: list[str]) -> dict[str, st
             if node.level:
                 here = module.split(".")
                 base = ".".join(here[: len(here) - node.level] + ([node.module] if node.module else []))
-            _judge_module_name(base, module, node.lineno, problems)
+            _judge_module_name(base, module, node.lineno, problems, exceptions)
             for alias in node.names:
                 full = f"{base}.{alias.name}"
                 line = f"line {node.lineno}:"
@@ -370,8 +367,8 @@ def _aliases(tree: ast.Module, module: str, problems: list[str]) -> dict[str, st
     return aliases
 
 
-def _judge_module_name(name: str, module: str, line: int, problems: list[str]) -> None:
-    if refused_imports(module, [name], MODULE_EXCEPTIONS):
+def _judge_module_name(name: str, module: str, line: int, problems: list[str], exceptions: Mapping) -> None:
+    if refused_imports(module, [name], exceptions):
         problems.append(
             f"line {line}: imports {name}, which is not on the allow-list of {module}; use the state-folder helper, "
             "or add an entry to MODULE_EXCEPTIONS with its reason"
@@ -389,13 +386,15 @@ def _resolve(node: ast.expr, aliases: dict[str, str]) -> str | None:
     return ".".join([aliases[node.id], *reversed(parts)])
 
 
-def check_source(source: str, module: str) -> tuple[list[str], Counter]:
+def check_source(
+    source: str, module: str, exceptions: Mapping[str, Mapping[str, str]] = MODULE_EXCEPTIONS
+) -> tuple[list[str], Counter]:
     """The problems in `source` (the module `module`), and the wrapped calls it makes as a count of (function, call)."""
     tree = ast.parse(source)
     problems: list[str] = []
     found: Counter = Counter()
-    has_pathlib = "pathlib" in MODULE_EXCEPTIONS.get(module, {})
-    aliases = _aliases(tree, module, problems)
+    has_pathlib = "pathlib" in exceptions.get(module, {})
+    aliases = _aliases(tree, module, problems, exceptions)
     _judge_structure(tree, aliases, problems)
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
 
@@ -410,7 +409,7 @@ def check_source(source: str, module: str) -> tuple[list[str], Counter]:
     for node in ast.walk(tree):
         line = f"line {getattr(node, 'lineno', 0)}:"
         if isinstance(node, ast.Name):
-            if node.id == "open" and node.id not in aliases and refused_imports(module, ["open"], MODULE_EXCEPTIONS):
+            if node.id == "open" and node.id not in aliases and refused_imports(module, ["open"], exceptions):
                 problems.append(f"{line} uses the built-in open, which {module} has no exception for")
             else:
                 _judge_name(node, aliases, parents, enclosing, found, problems, line)
@@ -637,6 +636,23 @@ def _judge_attribute(node, aliases, parents, enclosing, found, problems, line, h
             return
     own = isinstance(node.value, ast.Name) and node.value.id in OWN_NAMES  # bound only as a method's first parameter
     _judge_method_name(attr, node, enclosing, found, problems, line, own)
+
+
+def stale_exceptions(exceptions: Mapping[str, Mapping[str, str]], sources: Mapping[str, str]) -> list[tuple[str, str]]:
+    """The entries of `exceptions` that are not used, given each shell module's source by its dotted name.
+
+    An entry is used when its module is there and is refused something once that one entry is taken away. So an
+    import only annotations need is a use, and a key that guards nothing, or whose module is gone, is stale.
+    """
+    stale = []
+    for module, excepted in exceptions.items():
+        for name in excepted:
+            without = {**exceptions, module: {key: why for key, why in excepted.items() if key != name}}
+            if module not in sources or set(check_source(sources[module], module, without)[0]) <= set(
+                check_source(sources[module], module, exceptions)[0]
+            ):
+                stale.append((module, name))
+    return stale
 
 
 def shell_modules() -> list[Path]:
@@ -1047,7 +1063,7 @@ class WhatAModuleMayImport(unittest.TestCase):
             ("treadle.shell.fresh", ["os", "os.path", "pathlib", "shutil", "tempfile", "fcntl", "open"],
              ["os", "os.path", "pathlib", "shutil", "tempfile", "fcntl", "open"]),
             ("treadle.shell.fresh", ["io", "posix", "builtins", "treadlex"], ["io", "posix", "builtins", "treadlex"]),
-            ("treadle.shell.schema", ["pathlib", "json", "os"], ["os"]),
+            ("treadle.shell.schema", ["pathlib", "json", "os"], ["pathlib", "os"]),
             ("treadle.shell.shuttle", ["os", "os.path", "pathlib", "open", "shutil"], ["open", "shutil"]),
             ("treadle.shell.ledger", ["fcntl", "open", "os", "pathlib", "tempfile"], ["tempfile"]),
         ):
@@ -1148,21 +1164,14 @@ class TheShellLeavesTheStateFolderToTheHelper(unittest.TestCase):
         self.assertFalse(set(ALLOWED_IMPORTS) & GUARDED_IMPORTS)
 
     def test_every_exception_has_a_reason_and_is_used_by_its_module(self):
-        paths = {dotted_of(path): path for path in shell_modules()}
+        """Pins unchanged behaviour on the real table: it held no stale entry before."""
+        sources = {dotted_of(path): path.read_text(encoding="utf-8") for path in shell_modules()}
+        self.assertEqual(stale_exceptions(MODULE_EXCEPTIONS, sources), [])
         for module, excepted in MODULE_EXCEPTIONS.items():
-            tree = ast.parse(paths[module].read_text(encoding="utf-8"))
-            used = set()
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    used.update(alias.name.split(".")[0] for alias in node.names)
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    used.add(node.module.split(".")[0])
-                elif isinstance(node, ast.Name) and node.id == "open":
-                    used.add("open")
             for name, reason in excepted.items():
                 with self.subTest((module, name)):
-                    self.assertIn(name, used, "an exception nothing uses: remove it")
                     self.assertGreater(len(reason.split()), 3)
+
 
     def test_every_private_name_of_path_on_this_python_is_banned_or_known_to_be_text_only(self):
         import pathlib
@@ -1195,6 +1204,40 @@ class TheShellLeavesTheStateFolderToTheHelper(unittest.TestCase):
             module = dotted_of(path)
             problems += [f"{path.name}: {p}" for p in judge_module(path.read_text(encoding="utf-8"), module)]
         self.assertEqual(problems, [], "\n".join(problems))
+
+
+class AStaleException(unittest.TestCase):
+    def stale(self, source: str, name: str) -> list[tuple[str, str]]:
+        return stale_exceptions({"treadle.shell.planted": {name: "a planted reason"}}, {"treadle.shell.planted": source})
+
+    def test_a_module_that_no_longer_needs_the_import_fails(self):
+        for name in ("fcntl", "open", "os", "pathlib", "shutil", "tempfile"):
+            with self.subTest(name):
+                self.assertEqual(self.stale("import json\n", name), [("treadle.shell.planted", name)])
+
+    def test_a_key_that_guards_nothing_fails(self):
+        for source, name in (("import re\n", "re"), ("import json\n", "json"), ("import os.path\n", "os.path")):
+            with self.subTest(name):
+                self.assertEqual(self.stale(source, name), [("treadle.shell.planted", name)])
+
+    def test_an_entry_for_a_module_that_does_not_exist_fails(self):
+        self.assertEqual(stale_exceptions({"treadle.shell.gone": {"os": "a planted reason"}}, {}),
+                         [("treadle.shell.gone", "os")])
+
+    def test_a_name_merely_spelled_like_the_entry_is_not_a_use(self):
+        self.assertTrue(self.stale("def f(pathlib):\n    return pathlib\n", "pathlib"))
+        self.assertTrue(self.stale("from treadle.shell import os\n", "os"))
+
+    def test_an_entry_the_module_needs_is_not_stale(self):
+        for source, name in (
+            ("import os\n", "os"),
+            ("import os.path\n", "os"),
+            ("from pathlib import Path\n\ndef f(p: Path):\n    return p\n", "pathlib"),  # annotations only: still a use
+            ("def f(p):\n    open(p)\n", "open"),
+            ("from treadle.shell import state_folder\n\ndef f(p):\n    return state_folder.Path(p)\n", "pathlib"),
+        ):
+            with self.subTest((source, name)):
+                self.assertEqual(self.stale(source, name), [])
 
 
 if __name__ == "__main__":
