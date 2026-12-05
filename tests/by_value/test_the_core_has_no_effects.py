@@ -15,17 +15,35 @@ shell.
 The data file is JSON, a single object with exactly these keys (a missing, extra or malformed key
 refuses the whole run; `core_folder` is what a reviewer checks names the whole core):
 
-- `core_folder`: the core's folder from the repository root, with `/`, and at least two parts, such
-  as `pkg/core`. The repository root is the first folder above this file that holds it, looking
-  no higher than the repository's top (the folder that holds `.git`); if it is not found there the
-  run is refused. The core's
+- `root`: the repository root, as a path relative to the folder that holds the data file, with `/`
+  (`../..` for a check in `tests/by_value/`). It is fixed, never searched for: the check resolves it
+  once and looks nowhere else, so a folder of the same name elsewhere (a fixture under `tests/`, a
+  copy above the repository) cannot stand in for the real core. It must be a folder that exists and holds the data file's folder, and
+  no part of the path may be a symbolic link.
+- `core_folder`: the core's folder from the root, with `/`, and at least two parts, such as
+  `pkg/core`. It must be a folder under the root (no symbolic link in it). The core's
   package is the same path with dots (`pkg.core`), and the root package is its first part (`pkg`).
+- `core_modules`: the list of core modules the walk must find, each a path relative to the core
+  folder, such as `ledger.py` or `sub/x.py`. The run is refused when any is missing from the walk
+  (a core module moved out of the folder must not make the check weaker without a change here); the
+  walk may find more.
+
 - `allowed_names`: an object from each standard library module a core module may import to the list
   of names of it that may be used.
 - `builtins_allowed`: the list of built-in names a core module may use.
 - `dunder_exceptions`: an object from each dunder name a core module may use to its reason.
 - `private_exceptions`: an object from each other use of a name that starts with `_` to its reason
   (documentation only; the check's own rule for these is fixed).
+
+The run is also refused when the data file is a symbolic link, and when anything under the core folder
+is not on the walk's allow list. Let through: regular `.py` files named as Python names; folders that
+are not links, named as Python names; `__pycache__` folders that hold only regular cache files
+`<stem>.<tag>.pyc` (such as `a.cpython-312.pyc`, or with `.opt-1` or `.opt-2`) and no folder. Everything
+else is refused, one line naming it: a link at any depth (the walk does not enter a linked folder, yet
+Python imports its modules as core modules), an extension module (`.so`, `.pyd`), a `.pyc` anywhere
+else or named as a module (Python imports it, and the check cannot read it), any other file. An import
+whose module path has a part that starts with `_` (`from .__pycache__ import x`) is refused too, unless
+the module is a key of `allowed_names`.
 
 Add a name to `allowed_names` only after asking: does it read the disk, the clock, the environment
 or a process, return a module or an object that does, or read an attribute, a frame or a module's
@@ -71,23 +89,29 @@ import is renamed or made below the top of a module), a built-in not on `builtin
 and underscore attributes, frame and generator attributes, class-pattern keywords, and chains from
 the root package that leave the core. The first gap, an effect made through an object handed in, is
 a known gap: imports and names cannot see it.
+Also not claimed: a `.pyc` made on purpose for a real module (an unchecked-hash file, or a forged
+header, in `__pycache__`) runs in place of that module's source and is not read; it needs bytecode
+compiled from other source, which an ordinary run does not produce.
 
 `check_source` is the checking logic: source text, a module's dotted name and the rules in, a list
 of problems out. The tests of the check feed it planted modules judged by a fixed table inside this
 file (`TEST_RULES`), never the repository's data file; the last tests read the data file and walk
-the real core. These tests read source text and start no process; one makes a temporary folder for a lookup and removes it.
+the real core. These tests read source text and start no process.
 """
 
 import ast
 import builtins
 import json
+import os
+import re
+import stat
 import sys
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
 DATA_FILE_NAME = "core_check_data.json"
-DATA_KEYS = frozenset({"core_folder", "allowed_names", "builtins_allowed", "dunder_exceptions", "private_exceptions"})
+DATA_KEYS = frozenset({"root", "core_folder", "core_modules", "allowed_names", "builtins_allowed", "dunder_exceptions", "private_exceptions"})
 
 # Attributes that reach a frame, and through it every local and global of the call stack.
 FRAME_ATTRIBUTES = frozenset(
@@ -132,14 +156,43 @@ class Rules:
         return frozenset(sys.stdlib_module_names) | {self.root_package} | self.core_module_names
 
 
-def parse_data(text: str, core_module_names: frozenset) -> Rules:
-    """The rules a data file's text says; ValueError, naming the fault, for anything else."""
+def read_object(text: str) -> dict:
+    """The data file's object; ValueError, naming the fault and the fix, when it is not exactly the keys."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
-        raise ValueError(f"{DATA_FILE_NAME} is not JSON: {error}") from error
+        raise ValueError(f"{DATA_FILE_NAME} is not JSON ({error}); fix the file") from error
     if not isinstance(data, dict) or set(data) != DATA_KEYS:
-        raise ValueError(f"{DATA_FILE_NAME} must be an object with exactly the keys {sorted(DATA_KEYS)}")
+        raise ValueError(f"{DATA_FILE_NAME} must be an object with exactly the keys {sorted(DATA_KEYS)}; add or remove keys")
+    return data
+
+
+def is_relative_path(text: object, allow_up: bool) -> bool:
+    """Whether `text` is a non-empty `/` path with no empty part, not absolute; `..` parts only if `allow_up`."""
+    if not isinstance(text, str) or not text or "\\" in text:
+        return False
+    parts = text.split("/")
+    return all(part and (allow_up or part != "..") for part in parts)
+
+
+def parse_layout(data: dict) -> tuple[str, tuple[str, ...]]:
+    """The root and the listed core modules from the data's object; ValueError for a malformed value."""
+    if not is_relative_path(data["root"], allow_up=True):
+        raise ValueError("root must be a relative path with /, such as ../.. (from the data file's folder to the repository root)")
+    listed = data["core_modules"]
+    if (
+        not isinstance(listed, list)
+        or not listed
+        or not all(is_relative_path(m, allow_up=False) and m.endswith(".py") for m in listed)
+    ):
+        raise ValueError("core_modules must be a non-empty list of paths ending in .py, relative to the core folder, such as ledger.py")
+    return data["root"], tuple(listed)
+
+
+def parse_data(text: str, core_module_names: frozenset) -> Rules:
+    """The rules a data file's text says; ValueError, naming the fault, for anything else."""
+    data = read_object(text)
+    parse_layout(data)
     folder = data["core_folder"]
     parts = folder.split("/") if isinstance(folder, str) else []
     if len(parts) < 2 or not all(part.isidentifier() for part in parts):
@@ -166,32 +219,142 @@ def parse_data(text: str, core_module_names: frozenset) -> Rules:
     )
 
 
-def find_root(here: Path, core_folder: str) -> Path:
-    """The first folder from `here` upward that holds `core_folder`, looking no higher than the
-    repository (the first folder that holds `.git`, a file or a folder); ValueError when none does."""
-    for folder in [here, *here.parents]:
-        if (folder / core_folder).is_dir():
-            return folder
-        if (folder / ".git").exists():
-            break
-    raise ValueError(f"no folder above {here} holds {core_folder}, up to the repository's top")
+def lies_under(root: Path, path: Path) -> bool:
+    """Whether `path` is strictly below `root`, both already resolved."""
+    return path != root and root in path.parents
 
 
-def core_modules(root: Path, core_folder: str) -> list[Path]:
-    return sorted((root / core_folder).rglob("*.py"))
+def holds(root: Path, here: Path) -> bool:
+    """Whether the root is the folder of the check or a folder above it, both already resolved."""
+    return root == here or root in here.parents
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One file or folder under the core, as the shell found it: a path relative to the core (with `/`),
+    whether it is a symbolic link, and its kind (`file`, `dir`, `other`, or `unlistable` for a folder or
+    entry that could not be listed or read), read without following a link."""
+
+    path: str
+    link: bool
+    kind: str
+
+
+CACHE_FILE = re.compile(r"[A-Za-z0-9_]+\.[a-z]+-[0-9]+(\.opt-[12])?\.pyc")
+
+
+def _entry_problem(entry: Entry) -> tuple[str, str]:
+    """Why the entry is refused and what to do, or two empty strings when it is let through."""
+    parts = entry.path.split("/")
+    name, parents = parts[-1], parts[:-1]
+    if entry.kind == "unlistable":
+        return "cannot be listed (Python can still import from it)", "make it readable"
+    if entry.link:
+        return "is a symbolic link", "remove the link"
+    if "__pycache__" in parents:
+        # Only a cache file directly in a __pycache__ folder; Python never imports one named <stem>.<tag>.pyc.
+        if entry.kind == "file" and parents[-1] == "__pycache__" and CACHE_FILE.fullmatch(name) and name.split(".")[0].isidentifier():
+            return "", ""
+        return "is not a cache file (<stem>.<tag>.pyc) directly in a __pycache__ folder", "remove it"
+    if entry.kind == "dir":
+        return ("", "") if name.isidentifier() else ("is a folder whose name is not a Python name", "remove it")
+    if entry.kind == "file" and name.endswith(".py") and name[:-3].isidentifier():
+        return "", ""
+    return "is not a Python module (a regular .py file named as a Python name)", "remove it"
+
+
+def core_refusals(entries: list[Entry]) -> list[str]:
+    """What under the core the check refuses, one line each, from the walk's entries. The walk lets
+    through only what Python imports and the check reads: regular `.py` files named as Python names;
+    folders that are not links, named as Python names; `__pycache__` folders holding only regular cache
+    files `<stem>.<tag>.pyc`. Every other entry is refused (a link, which the walk does not enter yet
+    Python imports through; an extension module; a `.pyc` Python would import as a module; any other
+    file; a folder that cannot be listed). Names are shown with `!r`, so a name cannot split the line."""
+    lines = []
+    for entry in sorted(entries, key=lambda e: (e.path, e.kind)):
+        why, fix = _entry_problem(entry)
+        if why:
+            lines.append(f"{entry.path!r} {why} in the core folder; {fix}")
+    return lines
+
+
+def list_entries(core: Path) -> list[Entry]:
+    """Every file and folder under the core with its facts; links are not followed. What cannot be
+    listed or read is an entry of kind `unlistable`, never skipped."""
+    entries = []
+
+    def unlistable(error: OSError) -> None:
+        where = Path(error.filename) if error.filename else core
+        entries.append(Entry(where.relative_to(core).as_posix() if where != core else ".", False, "unlistable"))
+
+    for folder, names, files in os.walk(core, followlinks=False, onerror=unlistable):
+        for name in [*names, *files]:
+            path = Path(folder) / name
+            relative = path.relative_to(core).as_posix()
+            try:
+                mode = path.lstat().st_mode
+            except OSError:
+                entries.append(Entry(relative, False, "unlistable"))
+                continue
+            kind = "dir" if stat.S_ISDIR(mode) else "file" if stat.S_ISREG(mode) else "other"
+            entries.append(Entry(relative, stat.S_ISLNK(mode), kind))
+    return entries
+
+
+def is_linked(lexical: Path, resolved: Path) -> bool:
+    """Whether resolving a path went anywhere other than where it is written (a symbolic link on it)."""
+    return lexical != resolved
+
+
+def missing_modules(listed: tuple[str, ...], found: frozenset) -> list[str]:
+    """The listed core modules the walk did not find, sorted."""
+    return sorted(set(listed) - found)
+
+
+def core_modules(core: Path) -> list[Path]:
+    return sorted(core.rglob("*.py"))
 
 
 def core_names(modules: list[Path]) -> frozenset:
     return frozenset(path.stem for path in modules if path.stem != "__init__")
 
 
+def folder_of(base: Path, relative: str, what: str) -> Path:
+    """The existing folder `relative` from `base`, with no symbolic link on the way; ValueError otherwise."""
+    lexical = Path(os.path.normpath(base / relative))
+    resolved = lexical.resolve()
+    if not resolved.is_dir():
+        raise ValueError(f"{what} {relative} is not a folder (looked at {lexical}); fix the {what} key in {DATA_FILE_NAME}")
+    if is_linked(lexical, resolved):
+        raise ValueError(f"{what} {relative} passes through a symbolic link ({lexical} is {resolved}); name the real folder")
+    return resolved
+
+
 def load_real(here: Path) -> tuple[Rules, Path, list[Path]]:
-    """The real rules, the repository root and the core's files, read from the data file in `here`."""
-    text = (here / DATA_FILE_NAME).read_text(encoding="utf-8")
-    parse_data(text, frozenset())  # refuses a bad file with the fault named, before the folder is read
-    folder = json.loads(text)["core_folder"]
-    root = find_root(here, folder)
-    modules = core_modules(root, folder)
+    """The real rules, the repository root and the core's files, read from the data file in `here`.
+    The root is `here` plus the data's `root` key, resolved once; nothing is searched for."""
+    here = here.resolve()
+    if (here / DATA_FILE_NAME).is_symlink():
+        raise ValueError(f"{DATA_FILE_NAME} in {here} is a symbolic link; put the file itself beside the check")
+    try:
+        text = (here / DATA_FILE_NAME).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"{DATA_FILE_NAME} cannot be read in {here} ({error}); put the data file beside the check") from error
+    data = read_object(text)
+    root_key, listed = parse_layout(data)
+    parse_data(text, frozenset())  # refuses a bad file with the fault named, before any folder is read
+    root = folder_of(here, root_key, "root")
+    if not holds(root, here):
+        raise ValueError(f"root {root_key} is not a folder that holds this check ({here}); fix the root key")
+    core = folder_of(root, data["core_folder"], "core_folder")
+    refused = core_refusals(list_entries(core))
+    if refused:
+        raise ValueError(refused[0])
+    modules = core_modules(core)
+    found = frozenset(m.relative_to(core).as_posix() for m in modules)
+    lost = missing_modules(listed, found)
+    if lost:
+        raise ValueError(f"core_modules lists {', '.join(lost)}, not found under {core}; restore the module or fix core_modules")
     return parse_data(text, core_names(modules)), root, modules
 
 
@@ -255,6 +418,13 @@ def _judge_imports(
             continue
         if id(node) not in top:
             problems.append(f"line {node.lineno}: imports below the top of the module; import at the top, as a plain statement")
+        if isinstance(node, ast.ImportFrom):
+            written = [node.module] if node.module else []
+        else:
+            written = [alias.name for alias in node.names]
+        for text in written:
+            if any(part.startswith("_") for part in text.split(".")) and text not in rules.allowed_names:
+                problems.append(f"line {node.lineno}: imports {text!r}, a module path with a part that starts with _; import from a public path")
         for alias in node.names:
             if alias.asname:
                 problems.append(f"line {node.lineno}: imports {alias.name} as {alias.asname}; an import keeps its own name")
@@ -552,6 +722,20 @@ class TheCheckFails(unittest.TestCase):
         self.assertEqual(self.problems("from pkg.core import alpha\nx = alpha.check_form\n"), [])
         self.assertEqual(self.problems("import pkg.core.alpha\nx = pkg.core.alpha.check_form\n"), [])
 
+    def test_an_import_with_a_private_part_in_its_module_path_fails(self):
+        for source in (
+            "from .__pycache__ import evil\ndef f(): return evil.subprocess",
+            "from . import __pycache__\n",
+            "from .__pycache__.sub import evil\n",
+            "import pkg.core.__pycache__.evil\n",
+            "from pkg.core.__pycache__ import evil\n",
+            "from pkg.core._hidden import x\n",
+            "from ._hidden import x\n",
+            "import _thread\n",
+        ):
+            with self.subTest(source=source):
+                self.fails(source)
+
     def test_an_import_is_judged_wherever_it_sits(self):
         for source in (
             "def f():\n    import os\n    return os.getcwd()",
@@ -783,49 +967,137 @@ class TheCheckFails(unittest.TestCase):
 
 
 class TheDataFileIsRead(unittest.TestCase):
-    """Tests of the data file's reading, over small made-up texts."""
+    """Tests of the data file's reading and of the pure decisions about the layout, over made-up values."""
 
     GOOD = (
-        '{"core_folder": "pkg/core", "allowed_names": {"json": ["dumps"]}, "builtins_allowed": ["len"],'
-        ' "dunder_exceptions": {"__init__": "why"}, "private_exceptions": {"self._x": "why"}}'
+        '{"root": "../..", "core_folder": "pkg/core", "core_modules": ["a.py"], "allowed_names": {"json": ["dumps"]},'
+        ' "builtins_allowed": ["len"], "dunder_exceptions": {"__init__": "why"}, "private_exceptions": {"self._x": "why"}}'
     )
 
     def test_a_good_file_gives_the_rules(self):
         rules = parse_data(self.GOOD, frozenset({"a"}))
         self.assertEqual((rules.core_package, rules.root_package, rules.core_tail), ("pkg.core", "pkg", ["core"]))
         self.assertEqual(rules.allowed_names, {"json": frozenset({"dumps"})})
+        self.assertEqual(parse_layout(read_object(self.GOOD)), ("../..", ("a.py",)))
 
     def test_a_bad_file_is_refused(self):
         for text in (
             "not json",
             "[]",
             self.GOOD.replace('"core_folder": "pkg/core", ', ""),
+            self.GOOD.replace('"root": "../..", ', ""),
+            self.GOOD.replace('"core_modules": ["a.py"], ', ""),
             self.GOOD[:-1] + ', "extra": 1}',
             self.GOOD.replace("pkg/core", "core"),
             self.GOOD.replace("pkg/core", "pkg/co-re"),
             self.GOOD.replace('["dumps"]', '"dumps"'),
             self.GOOD.replace('["len"]', "[1]"),
             self.GOOD.replace('"why"}}', '""}}'),
+            self.GOOD.replace('"../.."', "1"),
+            self.GOOD.replace('"../.."', '""'),
+            self.GOOD.replace('"../.."', '"/abs"'),
+            self.GOOD.replace('"../.."', '"a//b"'),
+            self.GOOD.replace('["a.py"]', '"a.py"'),
+            self.GOOD.replace('["a.py"]', "[]"),
+            self.GOOD.replace('["a.py"]', "[1]"),
+            self.GOOD.replace('["a.py"]', '["a"]'),
+            self.GOOD.replace('["a.py"]', '["../a.py"]'),
+            self.GOOD.replace('["a.py"]', '["/a.py"]'),
         ):
             with self.subTest(text=text):
                 with self.assertRaises(ValueError):
                     parse_data(text, frozenset())
 
-    def test_the_root_is_the_first_folder_above_that_holds_the_core(self):
-        import tempfile  # a test of a file-system lookup: it makes a folder and removes it
+    def test_a_refusal_is_one_line_with_the_fix(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_data(self.GOOD.replace('"../.."', '"/abs"'), frozenset())
+        self.assertNotIn("\n", str(caught.exception))
+        self.assertIn("relative", str(caught.exception))
 
-        with tempfile.TemporaryDirectory() as tmp:
-            top = Path(tmp)
-            (top / "pkg" / "core").mkdir(parents=True)
-            (top / "tests" / "by_value").mkdir(parents=True)
-            (top / ".git").mkdir()
-            self.assertEqual(find_root(top / "tests" / "by_value", "pkg/core"), top)
-            with self.assertRaises(ValueError):
-                find_root(top / "tests", "other/core")
-            (top / "pkg" / "core").rmdir()
-            (top / "pkg").rmdir()
-            with self.assertRaises(ValueError):  # the folder holding .git is the last one looked in
-                find_root(top / "tests" / "by_value", "pkg/core")
+    def test_the_core_lies_under_the_root_only_when_strictly_below(self):
+        top = Path("/r")
+        self.assertTrue(lies_under(top, Path("/r/pkg/core")))
+        self.assertFalse(lies_under(top, top))
+        self.assertFalse(lies_under(top, Path("/elsewhere/core")))
+        self.assertFalse(lies_under(top, Path("/")))
+
+    def test_the_root_holds_the_check_when_it_is_that_folder_or_above(self):
+        here = Path("/r/tests/by_value")
+        self.assertTrue(holds(Path("/r"), here))
+        self.assertTrue(holds(here, here))
+        self.assertTrue(holds(Path("/"), here))
+        self.assertFalse(holds(Path("/elsewhere"), here))
+        self.assertFalse(holds(Path("/r/tests/by_value/sub"), here))
+
+    def test_the_walk_lets_through_only_what_python_imports_and_the_check_reads(self):
+        ok = [
+            Entry("a.py", False, "file"),
+            Entry("__init__.py", False, "file"),
+            Entry("sub", False, "dir"),
+            Entry("sub/b.py", False, "file"),
+            Entry("sub/deeper", False, "dir"),
+            Entry("__pycache__", False, "dir"),
+            Entry("__pycache__/a.cpython-312.pyc", False, "file"),
+            Entry("__pycache__/a.cpython-312.opt-1.pyc", False, "file"),
+            Entry("__pycache__/a.cpython-312.opt-2.pyc", False, "file"),
+            Entry("sub/__pycache__", False, "dir"),
+            Entry("sub/__pycache__/b.pypy-311.pyc", False, "file"),
+        ]
+        self.assertEqual(core_refusals(ok), [])
+
+    def test_the_walk_refuses_every_other_entry_with_one_line_naming_it(self):
+        refused = [
+            Entry("helpers", True, "dir"),  # a link to a folder, at the top
+            Entry("a/b/c/helpers", True, "dir"),  # at any depth
+            Entry("a.py", True, "file"),  # a link to a file
+            Entry("dangling.py", True, "other"),
+            Entry("__pycache__", True, "dir"),  # a link named __pycache__
+            Entry("x.so", False, "file"),
+            Entry("x.cpython-312-x86_64-linux-gnu.so", False, "file"),
+            Entry("x.abi3.so", False, "file"),
+            Entry("x.pyd", False, "file"),
+            Entry("notes.txt", False, "file"),
+            Entry("x.pyw", False, "file"),
+            Entry("README", False, "file"),
+            Entry("evil.pyc", False, "file"),  # a .pyc outside __pycache__
+            Entry("sub/evil.pyc", False, "file"),
+            Entry("__pycache__/evil.pyc", False, "file"),  # D2: named as a module in __pycache__
+            Entry("__pycache__/sub", False, "dir"),  # a folder in __pycache__
+            Entry("__pycache__/sub/deep.pyc", False, "file"),
+            Entry("__pycache__/__pycache__", False, "dir"),
+            Entry("__pycache__/notes.txt", False, "file"),
+            Entry("__pycache__/a.py", False, "file"),
+            Entry("__pycache__/a.cpython-312.opt-3.pyc", False, "file"),
+            Entry("__pycache__/1a.cpython-312.pyc", False, "file"),  # a stem that is not a name
+            Entry("__pycache__/a.b.cpython-312.pyc", False, "file"),
+            Entry("co-re", False, "dir"),  # a folder not named as a Python name
+            Entry("1x", False, "dir"),
+            Entry("my-mod.py", False, "file"),
+            Entry("1x.py", False, "file"),
+            Entry(".py", False, "file"),
+            Entry("fifo", False, "other"),
+            Entry("x__pycache__/a.cpython-312.pyc", False, "file"),
+        ]
+        for entry in refused:
+            with self.subTest(entry=entry):
+                lines = core_refusals([entry])
+                self.assertEqual(len(lines), 1)
+                self.assertIn(entry.path, lines[0])
+                self.assertNotIn("\n", lines[0])
+        self.assertIn("remove the link", core_refusals([Entry("helpers", True, "dir")])[0])
+        line = core_refusals([Entry("nr", False, "unlistable")])
+        self.assertEqual(len(line), 1)
+        self.assertIn("make it readable", line[0])
+        self.assertEqual(len(core_refusals([Entry("a\nb.txt", False, "file")])[0].splitlines()), 1)  # a name cannot split the line
+        self.assertEqual(len(core_refusals([Entry("a.so", False, "file"), Entry("b.py", False, "file"), Entry("c", True, "dir")])), 2)
+
+    def test_a_path_is_linked_when_resolving_moved_it(self):
+        self.assertTrue(is_linked(Path("/r/a"), Path("/elsewhere/a")))
+        self.assertFalse(is_linked(Path("/r/a"), Path("/r/a")))
+
+    def test_the_missing_modules_are_the_listed_ones_not_found(self):
+        self.assertEqual(missing_modules(("a.py", "b.py", "s/c.py"), frozenset({"a.py", "z.py"})), ["b.py", "s/c.py"])
+        self.assertEqual(missing_modules(("a.py",), frozenset({"a.py", "more.py"})), [])
 
 
 class TheCoreIsFreeOfEffects(unittest.TestCase):
@@ -837,7 +1109,7 @@ class TheCoreIsFreeOfEffects(unittest.TestCase):
         cls.table = import_table(cls.root, cls.modules)
 
     def test_the_walk_finds_the_core(self):
-        self.assertTrue(self.modules, "the core folder holds no module")
+        self.assertTrue(self.modules, "the core folder holds no module")  # every listed module was found, or the load refused
 
     def test_the_data_is_explained_and_real(self):
         self.assertLessEqual(self.rules.builtins_allowed, BUILTIN_NAMES)

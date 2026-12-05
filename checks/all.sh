@@ -7,7 +7,7 @@
 #   imports  tests/by_value/test_every_import_resolves.py alone: every module under treadle/
 #            imports, and every import written inside a function resolves
 #   core     tests/by_value/test_the_core_has_no_effects.py alone (the shared check; Treadle's data
-#            is tests/by_value/core_check_data.json)
+#            is tests/by_value/core_check_data.json: root, core folder, core modules, allowed names)
 #   tests    python3 -m unittest discover -s tests/by_value (the whole suite; it runs the two
 #            above again, which is accepted)
 #   tests on X.Y   the same whole suite once more for each other version in checks/python-versions

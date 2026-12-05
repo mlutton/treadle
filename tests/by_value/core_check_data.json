@@ -1,5 +1,13 @@
 {
+  "root": "../..",
   "core_folder": "treadle/core",
+  "core_modules": [
+    "commands.py",
+    "ledger.py",
+    "schema.py",
+    "shapes.py",
+    "shuttle.py"
+  ],
   "allowed_names": {
     "collections.abc": [
       "Collection",
