@@ -45,7 +45,14 @@ from treadle.core.ledger import (  # noqa: F401  (part of what this module offer
 
 
 class LedgerError(Exception):
-    """Base of every error this module raises."""
+    """Base of every error this module raises.
+
+    code is the refusal's code when the error comes from one, else None. The message is unchanged by it.
+    """
+
+    def __init__(self, *args, code: str | None = None):
+        super().__init__(*args)
+        self.code = code
 
 
 class SettingsRefused(LedgerError):
@@ -80,7 +87,7 @@ _ERRORS = {
 def _ok(result):
     """Return a result, or raise the error its refusal names."""
     if isinstance(result, core.Refusal):
-        raise _ERRORS[result.kind](result.message)
+        raise _ERRORS[result.kind](result.message, code=result.code)
     return result
 
 

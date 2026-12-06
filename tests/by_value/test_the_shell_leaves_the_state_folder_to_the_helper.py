@@ -129,6 +129,9 @@ MODULE_EXCEPTIONS = {
     "treadle.shell.pick_routing": {
         "os": "read_regular names open flags, turns the descriptor the helper opened into a file object and looks at its mode; no path is given to any os call",
     },
+    "treadle.shell.pick_session": {
+        "pathlib": "annotations only: PickSession and start_pick name Path for the state folder; no function constructs a Path",
+    },
     "treadle.shell.place": {
         "os": "_git passes the environment on to git; no file call",
         "pathlib": "annotations only: no function constructs a Path (the module's Path method calls are listed in ALLOWED_CALLS)",
