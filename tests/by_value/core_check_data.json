@@ -11,6 +11,7 @@
     "pick_places.py",
     "pick_session.py",
     "place.py",
+    "pick_command.py",
     "pick_ids.py",
     "pick_inventory.py",
     "pick_routing.py",
