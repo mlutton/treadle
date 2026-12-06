@@ -426,9 +426,14 @@ class RepeatedKeys(Refused):
         self.assertIn("'executor'", str(refused))
 
     def test_a_pick_call_outcome_record_that_repeats_a_key(self):
+        """The call matches the record's identity (the last value of the repeated `round` is the call's), so only the repeat refuses it."""
+        call = a_call(purpose="role", request_id="slugify-r04", thread="slugify", round=1, records=FOLDER,
+                      instruction="do", statement_path="/s.json", statement_shape=HAND_OFF)
+        record, _ = load("role-done")
+        core.judge_pick_record(encode(record), f"{FOLDER}/slugify-r04.outcome.json", call)  # the plain record is accepted
         for where in ("header", "below"):
             with self.subTest(where), self.assertRaises(core.RecordRefused) as caught:
-                core.judge_pick_record(self.outcome(where), f"{FOLDER}/x.outcome.json", a_call())
+                core.judge_pick_record(self.outcome(where), f"{FOLDER}/slugify-r04.outcome.json", call)
             self.assertEqual(caught.exception.kind, core.NOT_JSON)
 
     def test_a_kept_statement_that_repeats_a_key(self):

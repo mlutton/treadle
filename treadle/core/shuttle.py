@@ -61,7 +61,7 @@ STATEMENT_STATES = ("right_shape", "wrong_shape")
 REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 # Why a record was refused.
-NOT_JSON = "not_json"  # the record, or the kept statement, is not JSON (or is nested too deeply)
+NOT_JSON = "not_json"  # the record, or the kept statement, is not JSON, is nested too deeply, or repeats a key
 RECORD_MISSING = "record_missing"  # the record file is not there or cannot be read
 MALFORMED = "malformed"  # the accepted version, but a field the module reads is missing or of the wrong type
 UNKNOWN_VERSION = "unknown_version"
