@@ -88,10 +88,10 @@ def check_item(item: object, item_schema: Mapping[str, Any], allow_roles: bool) 
         return _admission("earlier_observations_given", "a first item has no earlier observations")
     if not allow_roles and any(step.get("role") is not None for step in item["steps"]):
         return _admission("role_step_not_enabled", "a role step is not enabled yet")
-    planned = make_pick_id(item_id, PLANNED_SUFFIX)
-    planned = planned if isinstance(planned, Refusal) else make_run_id(planned, FIRST_ORDINAL)
-    if isinstance(planned, Refusal):
-        return _admission("run_id_does_not_fit", f"the planned run id cannot fit: {planned.message}")
+    planned_pick = make_pick_id(item_id, PLANNED_SUFFIX)
+    planned_run = planned_pick if isinstance(planned_pick, Refusal) else make_run_id(planned_pick, FIRST_ORDINAL)
+    if isinstance(planned_run, Refusal):
+        return _admission("run_id_does_not_fit", f"the planned run id cannot fit: {planned_run.message}")
     source = place.source_of(item["place"])
     if not isinstance(source, place.Source):
         return _admission(source.code, source.message)

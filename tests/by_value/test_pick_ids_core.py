@@ -105,7 +105,19 @@ class CheckItemTests(unittest.TestCase):
 
     def test_pick_ids_the_longest_item_id_always_has_room_for_its_run_id(self):
         # 40 + dash + 8 = 49 for the pick id; "-r" and 13 digits more make 64
-        self.assertIsInstance(check(item(id="a" * 40)), core.Admitted)
+        pick = core.make_pick_id("a" * 40, "0123abcd")
+        self.assertIsInstance(core.make_run_id(pick, 10**12), str)
+
+
+class PlannedRunIdTests(unittest.TestCase):
+    def test_pick_ids_a_planned_run_id_that_cannot_fit_is_refused_at_admission_when_the_shape_lets_a_long_id_by(self):
+        # item/1 caps an id at 40, so the row is reached only through a looser shape: here one that takes 60.
+        loose = json.loads(json.dumps(ITEM_SCHEMA))
+        loose["defs"]["id"]["pattern"] = "[a-z0-9-]{1,60}"
+        self.assertEqual([], core.schema.judge(item(id="a" * 60), loose))
+        result = core.check_item(item(id="a" * 60), loose, False)
+        self.assertEqual((core.ADMISSION, "run_id_does_not_fit", 3), refused(result))
+        self.assertIsInstance(core.check_item(item(id="a" * 40), loose, False), core.Admitted)
 
 
 class PickIdTests(unittest.TestCase):
@@ -132,7 +144,7 @@ class PickIdTests(unittest.TestCase):
         self.assertEqual(49, len(made))
         self.assertIsNone(pick_session.check_pick_id(made))
 
-    def test_pick_ids_an_id_of_41_characters_still_fits_and_one_past_the_64_character_limit_does_not(self):
+    def test_pick_ids_a_pick_id_of_64_characters_fits_and_one_of_65_does_not(self):
         self.assertIsInstance(core.make_pick_id("a" * 55, "0123abcd"), str)  # 55 + 1 + 8 = 64
         self.assertEqual("invalid_pick_id", core.make_pick_id("a" * 56, "0123abcd").code)  # 65
 
