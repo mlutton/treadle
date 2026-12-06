@@ -2,12 +2,13 @@
 
 import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from treadle.core import ledger as ledger_core
 from treadle.core import pick_checkpoint as core
 
-C1, C2, C3 = "1" * 40, "2" * 40, "3" * 40
+C1 = "1" * 40
 STARTED = {"state": "started", "seq": 1}
 
 
@@ -22,6 +23,23 @@ def running(request_id, phase="step", settled=False, ev=None, commits=()):
 
 def code(result):
     return (result.kind, result.code) if isinstance(result, ledger_core.Refusal) else result
+
+
+class PhaseTests(unittest.TestCase):
+    def test_pick_checkpoint_the_phases_are_the_ones_the_outcome_shape_lists(self):
+        shape = json.loads((Path(__file__).resolve().parents[2] / "treadle" / "data" / "outcome-1.json").read_text())
+
+        def phase_words(node):
+            if isinstance(node, dict):
+                if node.get("name") == "phase" and node.get("kind") == "word":
+                    yield tuple(node["words"])
+                for value in node.values():
+                    yield from phase_words(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from phase_words(value)
+
+        self.assertEqual(set(phase_words(shape)), {core.PHASES})
 
 
 class RunningLineTests(unittest.TestCase):

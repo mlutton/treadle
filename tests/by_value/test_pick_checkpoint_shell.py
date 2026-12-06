@@ -27,14 +27,14 @@ class AttributionTests(unittest.TestCase):
         checkout.mkdir()
         self.ledger = Ledger.open(Settings(root / "ledger", self.state), checkout=checkout, git_ceiling=root)
 
-    def run_pick(self, session, request_id, phase, closing, changed):
+    def run_pick(self, session, request_id, phase, closing, changed, ev=None):
         """One run through both checkpoints, committed by append_running."""
         pick = session.pick.pick
         first = pick_checkpoint.running_line(self.ledger.lines(pick), phase, request_id)
         self.assertIsInstance(first, dict, first)
         append_running(session, first)
         settled = pick_checkpoint.settled_line(
-            self.ledger.lines(pick), phase, request_id, None, closing, changed, True
+            self.ledger.lines(pick), phase, request_id, ev, closing, changed, True
         )
         self.assertIsInstance(settled, dict, settled)
         append_running(session, settled)
@@ -58,6 +58,15 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual([line["commits"] for line in lines[1:]], [[], [C1], [], [], [], []])
         for line in lines[1:]:
             self.assertLess(len(json.dumps(line).encode()), ledger_core.MAX_LINE_BYTES)
+
+    def test_pick_checkpoint_an_evidence_pointer_is_committed_and_read_back_whole(self):
+        pointer = {"path": "run-1/inventory.json", "sha256": "a" * 64}
+        with self.start("pick-a", LINE_A) as session:
+            self.run_pick(session, "run-1", "step", C1, True, ev=pointer)
+        lines = self.ledger.lines("pick-a")
+        self.assertEqual([line["evidence"] for line in lines[1:]], [None, pointer])
+        self.assertTrue(pick_checkpoint.is_settled_checkpoint(lines[-1], "run-1"))
+        self.assertFalse(pick_checkpoint.is_settled_checkpoint(lines[-2], "run-1"))
 
     def test_pick_checkpoint_one_commit_attributed_to_two_picks_raises_on_lookup_only(self):
         with self.start("pick-a", LINE_A) as session:
