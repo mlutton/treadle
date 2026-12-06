@@ -127,6 +127,12 @@ MODULE_EXCEPTIONS = {
         "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
         "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
+    "treadle.shell.checkout_facts": {
+        "os": "_git passes the environment and the null device on to git; no file call",
+    },
+    "treadle.shell.pick_admission": {
+        "pathlib": "annotations, and Path wraps a path text for the ledger's own settings and checks (no Path method is called)",
+    },
     "treadle.shell.pick_reach": {
         "os": "reach_path_facts and its helpers open each folder below the item root without following a link, stat each name and find the real path of the item root; _barred asks for the user id",
     },
@@ -289,6 +295,7 @@ ALLOWED_CALLS = {
     ("treadle.shell.place", "make_fixture_place", "tempfile.TemporaryDirectory"): (1, "the `place` command's scratch folder, in the system's temporary folder"),
     ("treadle.shell.place", "make_place_from_item", ".read_bytes"): (1, "the item file named on the command line; nothing refuses one inside the state folder"),
     ("treadle.shell.commands", "substitute_support", ".resolve"): (1, "a support path named in an item, beside the item file; nothing refuses one inside the state folder, and it is only resolved, not opened"),
+    ("treadle.shell.pick_admission", "admit_at", ".open"): (1, "Ledger.open, the ledger's own method, not a file open: " + LEDGER),
     ("treadle.shell.pick_reach", "_open_folder", "os.open"): (1, f"a folder under the item root, opened without following a link: {ITEM}"),
     ("treadle.shell.pick_reach", "_open_root", "os.open"): (1, f"the item root, named in the item's own location: {ITEM}"),
     ("treadle.shell.pick_reach", "_identity", "os.fstat"): (1, f"a folder under the item root already opened: {ITEM}"),
