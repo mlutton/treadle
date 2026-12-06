@@ -1,0 +1,7 @@
+{
+  "allowed_calls": {
+    "load_schema": {
+      ".read_text": {"count": 1, "reason": "the shape files of Treadle's own data in the package, not the state folder (the settings refuse a state folder inside Treadle's checkout)"}
+    }
+  }
+}

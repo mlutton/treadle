@@ -1,0 +1,10 @@
+{
+  "module_exceptions": {
+    "pathlib": "annotations, and Path wraps a path text for the ledger's own settings and checks (no Path method is called)"
+  },
+  "allowed_calls": {
+    "admit_at": {
+      ".open": {"count": 1, "reason": "Ledger.open, the ledger's own method, not a file open: the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"}
+    }
+  }
+}

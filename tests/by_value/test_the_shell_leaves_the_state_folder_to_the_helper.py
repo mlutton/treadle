@@ -31,6 +31,15 @@ call is not refused but counted, and must be on `ALLOWED_CALLS`.
 A name that starts with `_` is refused when read off a Treadle module, so a shell module cannot reach the helper's
 internals.
 
+Where the entries are. `MODULE_EXCEPTIONS` and `ALLOWED_CALLS` are not written in this file: they are loaded, once
+and at import, from `tests/by_value/shell_guard_data/`, one JSON file for each shell module, named for it
+(`treadle.shell.ledger.json`). A new module's entries go in a new file of that name, with either section or both:
+`module_exceptions` (what: why) and `allowed_calls` (function, then call, then `count` and `reason`). A module with no
+file has none, and a file for a module that is not there, a name that is not `<module>.json`, a file that is not valid
+JSON, a section or key not expected or an entry of the wrong shape is refused when this file is imported, naming the
+file. Reasons are written out in each entry, not shared. Nothing but `parse_guard_data` and `read_guard_data` reads the
+folder; no file there is imported or run. The two dicts stay plain dicts, filled once: tests plant entries in them.
+
 What it does not claim. An exception lets a whole module in: a new call there is caught by `ALLOWED_CALLS`, not by
 the import. Whether a path is under the state folder cannot be decided by reading source: the path is a
 value, known only when the code runs. So the check cannot say "this call is on a state-folder path". It does this
@@ -81,16 +90,29 @@ real shell. These tests make no folder and start no process.
 
 import ast
 import builtins
+import json
 import sys
 import unittest
 import unittest.mock
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SHELL = ROOT / "treadle" / "shell"
 HELPER = SHELL / "state_folder.py"
+
+
+def dotted_of(path: Path) -> str:
+    parts = list(path.relative_to(ROOT).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return ".".join(parts)
+
+
+def shell_modules() -> list[Path]:
+    return sorted(path for path in SHELL.rglob("*.py") if path != HELPER)
+
 
 # The standard library modules any shell module may import, each with the reason. A module not here, and not
 # excepted for the module in MODULE_EXCEPTIONS, is refused.
@@ -113,48 +135,116 @@ ALLOWED_IMPORTS = {
 # `os.path` comes with `os`. The built-in `open` is excepted the same way.
 GUARDED_IMPORTS = frozenset({"fcntl", "os", "os.path", "pathlib", "shutil", "tempfile"})
 
-# The shell modules that have one of them: module -> {what (a GUARDED_IMPORTS root, or `open`): why}. Each reason
-# names the functions that need it, so a reader can check whether they still do.
-MODULE_EXCEPTIONS = {
-    "treadle.shell.commands": {"pathlib": "annotations only: substitute_support's item_file (its .resolve call is listed in ALLOWED_CALLS)"},
-    "treadle.shell.inflight": {
-        "os": "try_lock, Pick.release, begin_pick and line_report close the helper's descriptors; try_lock names open flags; begin_pick reads the process id",
-        "pathlib": "annotations only: try_lock, line_report and begin_pick name Path for the state folder",
-    },
-    "treadle.shell.ledger": {
-        "fcntl": "Ledger._locked locks the ledger repository's folder",
-        "open": "Write._do writes a pick's files in the ledger repository",
-        "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
-        "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
-    },
-    "treadle.shell.checkout_facts": {
-        "os": "_git passes the environment and the null device on to git; no file call",
-    },
-    "treadle.shell.pick_admission": {
-        "pathlib": "annotations, and Path wraps a path text for the ledger's own settings and checks (no Path method is called)",
-    },
-    "treadle.shell.pick_places": {
-        "pathlib": "annotations only: prepare_place, preserve_closing and clean_place name Path for the state folder and the item root; no function constructs a Path",
-    },
-    "treadle.shell.pick_reach": {
-        "os": "reach_path_facts and its helpers open each folder below the item root without following a link, stat each name and find the real path of the item root; _barred asks for the user id",
-    },
-    "treadle.shell.pick_routing": {
-        "os": "read_regular names open flags, turns the descriptor the helper opened into a file object and looks at its mode; no path is given to any os call",
-    },
-    "treadle.shell.pick_session": {
-        "pathlib": "annotations only: PickSession and start_pick name Path for the state folder; no function constructs a Path",
-    },
-    "treadle.shell.place": {
-        "os": "_git passes the environment on to git; no file call",
-        "pathlib": "annotations only: no function constructs a Path (the module's Path method calls are listed in ALLOWED_CALLS)",
-        "tempfile": "make_fixture_place makes the `place` command's scratch folder",
-    },
-    "treadle.shell.shuttle": {
-        "os": "read_kept calls the disk; _wait passes the environment on; _stop signals Shuttle's process group",
-        "pathlib": "make_reference and read_record construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
-    },
-}
+# The two lists live in data files, one JSON file for each shell module, in this folder beside the test; nothing but
+# the loader below reads it, and a file is read as text, never imported or run. A module's file is named for the module
+# (`treadle.shell.ledger.json`) and holds either section, or both:
+#   "module_exceptions": {what (a GUARDED_IMPORTS root, or `open`): why}
+#   "allowed_calls": {enclosing function (`<module>` for the top of a module): {call (a method has a leading dot):
+#                     {"count": how many, "reason": why its path is not under the state folder, or what holds it today}}}
+# A module with no file has no exceptions and no allowed calls. The file of a module that is not there is refused.
+GUARD_DATA = Path(__file__).resolve().parent / "shell_guard_data"
+GUARD_DATA_NAME = "tests/by_value/shell_guard_data"
+GUARD_SECTIONS = frozenset({"module_exceptions", "allowed_calls"})
+EXCEPTION_NAMES = frozenset({name.split(".")[0] for name in GUARDED_IMPORTS} | {"open"})
+
+
+def data_file_of(module: str) -> str:
+    """Where a shell module's entries are, as the refusals say it."""
+    return f"{GUARD_DATA_NAME}/{module}.json"
+
+
+class GuardDataError(ValueError):
+    """The data folder is not what the loader expects; the message names the file and what to do."""
+
+
+def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"a key is written twice: {sorted(key for key in set(keys) if keys.count(key) > 1)}")
+    return dict(pairs)
+
+
+def _text(value: object, where: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{where} must be a non-empty text")
+    return value
+
+
+def _object(value: object, where: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError(f"{where} must be an object")
+    return value
+
+
+def _exceptions_of(section: object) -> dict[str, str]:
+    entries = _object(section, "module_exceptions")
+    unknown = sorted(set(entries) - EXCEPTION_NAMES)
+    if unknown:
+        raise ValueError(f"module_exceptions names {unknown}; the names are {sorted(EXCEPTION_NAMES)}")
+    return {name: _text(why, f"module_exceptions {name}") for name, why in entries.items()}
+
+
+def _calls_of(section: object) -> dict[tuple[str, str], tuple[int, str]]:
+    calls: dict[tuple[str, str], tuple[int, str]] = {}
+    for function, by_call in _object(section, "allowed_calls").items():
+        _text(function, "an allowed_calls function name")
+        for call, entry in _object(by_call, f"allowed_calls {function}").items():
+            where = f"allowed_calls {function} {call}"
+            _text(call, f"a call name in allowed_calls {function}")
+            entry = _object(entry, where)
+            if set(entry) != {"count", "reason"}:
+                raise ValueError(f'{where} must have "count" and "reason" and nothing else')
+            count = entry["count"]
+            if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+                raise ValueError(f"{where}: count must be a whole number of 1 or more")
+            calls[(function, call)] = (count, _text(entry["reason"], f"{where}: reason"))
+    return calls
+
+
+def parse_guard_data(
+    files: Mapping[str, bytes | None], modules: Collection[str]
+) -> tuple[dict[str, dict[str, str]], dict[tuple[str, str, str], tuple[int, str]]]:
+    """The two lists, from the data folder's files (name to bytes, or None for an entry that is not a plain file) and
+    the names of the shell modules there are. A file this does not expect is refused, naming it: fail closed."""
+    exceptions: dict[str, dict[str, str]] = {}
+    calls: dict[tuple[str, str, str], tuple[int, str]] = {}
+    for name in sorted(files):
+        module = name.removesuffix(".json")
+        where = f"{GUARD_DATA_NAME}/{name}"
+        if files[name] is None:
+            raise GuardDataError(f"{where} is not a plain file; the folder holds one plain `<module>.json` for each module")
+        if not name.endswith(".json") or module not in modules:
+            raise GuardDataError(f"{where} is not the file of a shell module; name it `<module>.json` for a module under treadle.shell, or remove it")
+        try:
+            document = json.loads(files[name].decode("utf-8"), object_pairs_hook=_no_duplicate_keys)
+            document = _object(document, "the file")
+            unknown = sorted(set(document) - GUARD_SECTIONS)
+            if unknown:
+                raise ValueError(f"unknown section {unknown}; the sections are {sorted(GUARD_SECTIONS)}")
+            if "module_exceptions" in document:
+                exceptions[module] = _exceptions_of(document["module_exceptions"])
+            if "allowed_calls" in document:
+                for (function, call), entry in _calls_of(document["allowed_calls"]).items():
+                    calls[(module, function, call)] = entry
+        except (ValueError, UnicodeDecodeError) as error:  # JSONDecodeError is a ValueError
+            raise GuardDataError(f"{where}: {error}") from error
+    return exceptions, calls
+
+
+def read_guard_data(folder: Path) -> dict[str, bytes | None]:
+    """The data folder's entries: a plain file's bytes, None for anything else (a link, a folder)."""
+    if folder.is_symlink() or not folder.is_dir():
+        raise GuardDataError(f"{GUARD_DATA_NAME} is not a folder; the shell guard's data lives there")
+    return {
+        entry.name: entry.read_bytes() if entry.is_file() and not entry.is_symlink() else None for entry in sorted(folder.iterdir())
+    }
+
+
+# The shell modules that have an exception: module -> {what: why}. Each reason names the functions that need it, so a
+# reader can check whether they still do. And where a call of a wrapped function outside the helper is allowed:
+# (module, enclosing function, call) -> (how many, why its path is not under the state folder, or what holds it today).
+# Both are filled here, once, before anything below binds them, and never replaced: tests change them in place.
+MODULE_EXCEPTIONS, ALLOWED_CALLS = parse_guard_data(read_guard_data(GUARD_DATA), {dotted_of(path) for path in shell_modules()})
 
 # For each allowed module, the names of it a shell module may use (exact: anything else fails). A name that is a
 # wrapped call is not here: it is counted and must be on ALLOWED_CALLS. Modules in BANNED_MODULES list no names.
@@ -256,74 +346,11 @@ ALLOWED_BASES = {
     "typing.NamedTuple": "a plain record",
 }
 
-# Where a call of a wrapped function outside the helper is allowed: (module, enclosing function, call) -> (how
-# many, why its path is not under the state folder, or what holds it today). A method is written with a leading
-# dot. `<module>` is code at the top of a module.
-LEDGER = "the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"
-SHUTTLE = "a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"
-PLACE_COMMAND = "the `place` command's own folder, named on the command line; nothing refuses one inside the state folder"
-ITEM = "read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"
-CABINET = "the cabinet, which the check of its location refuses to overlap the worked-on repositories, Treadle's checkout and Shuttle's; the helper opened the file without following a link, so the descriptor is of a file below the cabinet (nothing yet refuses a cabinet inside the state folder)"
-PACKAGE = "Treadle's own data in the package, not the state folder (the settings refuse a state folder inside Treadle's checkout)"
-ALLOWED_CALLS = {
-    ("treadle.shell.ledger", "Ledger._open_at", ".mkdir"): (1, f"the folder of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._open_at", ".iterdir"): (1, f"the folder of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._open_at", "os.open"): (1, f"the marker file of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._open_at", "os.fdopen"): (1, f"the marker file of {LEDGER}"),
-    ("treadle.shell.ledger", "_read_marker", ".read_text"): (1, f"the marker file of {LEDGER}"),
-    ("treadle.shell.ledger", "_read_marker", ".is_file"): (1, f"the marker file of {LEDGER}"),
-    ("treadle.shell.ledger", "_read_marker", ".is_symlink"): (1, f"the marker file of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._restore", ".unlink"): (1, f"an untracked file under picks/ of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._restore", ".is_dir"): (1, f"picks/ of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._restore", "os.walk"): (1, f"picks/ of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._restore", "os.rmdir"): (1, f"an empty folder under picks/ of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._restore", ".mkdir"): (1, f"picks/ of {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._locked", "os.open"): (1, f"the folder of {LEDGER}, locked while a write is made"),
-    ("treadle.shell.ledger", "Ledger._locked", "fcntl.flock"): (1, f"the lock on the folder of {LEDGER}"),
-    ("treadle.shell.ledger", "Write._facts", ".is_symlink"): (1, f"a pick's state-lines file in {LEDGER}"),
-    ("treadle.shell.ledger", "Write._facts", ".read_text"): (1, f"a pick's state-lines file in {LEDGER}"),
-    ("treadle.shell.ledger", "Write._facts", ".is_file"): (1, f"a pick's state-lines file in {LEDGER}"),
-    ("treadle.shell.ledger", "Write._facts", "os.listdir"): (1, f"a pick's folder in {LEDGER}"),
-    ("treadle.shell.ledger", "Write._do", ".mkdir"): (1, f"a pick's folder in {LEDGER}"),
-    ("treadle.shell.ledger", "Write._do", "open"): (2, f"a pick's files in {LEDGER}"),
-    ("treadle.shell.ledger", "Ledger._open_at", "._git"): (3, "a private method of the Ledger class, called by the class's own classmethod on the instance it just made; no disk call of its own"),
-    ("treadle.shell.ledger", "Ledger._open_at", "._locked"): (1, "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"),
-    ("treadle.shell.ledger", "Ledger._open_at", "._show"): (1, "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"),
-    ("treadle.shell.ledger", "Ledger._open_at", "._succeeds"): (1, "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"),
-    ("treadle.shell.ledger", "Ledger.write", "._open"): (1, "the private state of the Write object that Ledger.write made and closes"),
-    ("treadle.shell.ledger", "Ledger.write", "._broken"): (1, "the private state of the Write object that Ledger.write made and checks"),
-    ("treadle.shell.pick_routing", "read_regular", "os.fdopen"): (1, f"a file of {CABINET}"),
-    ("treadle.shell.pick_routing", "read_regular", "os.fstat"): (1, f"a file of {CABINET}"),
-    ("treadle.shell.place", "make_fixture_place", ".mkdir"): (2, f"the scratch clone (in a temporary folder) and the destination of the `place` command: {PLACE_COMMAND}"),
-    ("treadle.shell.place", "make_fixture_place", "tempfile.TemporaryDirectory"): (1, "the `place` command's scratch folder, in the system's temporary folder"),
-    ("treadle.shell.place", "make_place_from_item", ".read_bytes"): (1, "the item file named on the command line; nothing refuses one inside the state folder"),
-    ("treadle.shell.commands", "substitute_support", ".resolve"): (1, "a support path named in an item, beside the item file; nothing refuses one inside the state folder, and it is only resolved, not opened"),
-    ("treadle.shell.pick_admission", "admit_at", ".open"): (1, "Ledger.open, the ledger's own method, not a file open: " + LEDGER),
-    ("treadle.shell.pick_reach", "_open_folder", "os.open"): (1, f"a folder under the item root, opened without following a link: {ITEM}"),
-    ("treadle.shell.pick_reach", "_open_root", "os.open"): (1, f"the item root, named in the item's own location: {ITEM}"),
-    ("treadle.shell.pick_reach", "_identity", "os.fstat"): (1, f"a folder under the item root already opened: {ITEM}"),
-    ("treadle.shell.pick_reach", "_look", "os.stat"): (1, f"a name under the item root, looked at without following a link: {ITEM}"),
-    ("treadle.shell.pick_reach", "_real", "os.path.realpath"): (1, f"the item root's real path, checked after against the folder it names, and the account's home and runtime folders: {ITEM}"),
-    ("treadle.shell.schema", "load_schema", ".read_text"): (1, f"the shape files of {PACKAGE}"),
-    ("treadle.shell.shuttle", "make_reference", ".read_bytes"): (1, f"a file Shuttle was asked to keep: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "read_kept", "os.open"): (1, f"a file Shuttle kept, read without following a link: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "read_kept", "os.fdopen"): (1, f"a file Shuttle kept: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "read_kept", "os.fstat"): (1, f"a file Shuttle kept: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "_record_bytes", ".open"): (1, f"the record Shuttle wrote: {SHUTTLE}"),
-}  # fmt: skip
-
 CHECKED_PACKAGE = "treadle.shell"
 HELPER_MODULE = "treadle.shell.state_folder"
 STDLIB = frozenset(sys.stdlib_module_names)
 BUILTIN_NAMES = frozenset(dir(builtins)) | {"license", "credits", "copyright", "help", "exit", "quit"}
 MODULES_AS_NAMES = frozenset(ALLOWED_IMPORTS) | GUARDED_IMPORTS
-
-
-def dotted_of(path: Path) -> str:
-    parts = list(path.relative_to(ROOT).with_suffix("").parts)
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    return ".".join(parts)
 
 
 def _is_wrapped(module: str, attr: str) -> bool:
@@ -397,7 +424,7 @@ def _judge_module_name(name: str, module: str, line: int, problems: list[str], e
     if refused_imports(module, [name], exceptions):
         problems.append(
             f"line {line}: imports {name}, which is not on the allow-list of {module}; use the state-folder helper, "
-            "or add an entry to MODULE_EXCEPTIONS with its reason"
+            f"or add an entry to MODULE_EXCEPTIONS (section module_exceptions of {data_file_of(module)}) with its reason"
         )
 
 
@@ -695,10 +722,6 @@ def stale_exceptions(exceptions: Mapping[str, Mapping[str, str]], sources: Mappi
     return stale
 
 
-def shell_modules() -> list[Path]:
-    return sorted(path for path in SHELL.rglob("*.py") if path != HELPER)
-
-
 def allowed_for(module: str) -> Counter:
     return Counter({(function, call): count for (m, function, call), (count, _) in ALLOWED_CALLS.items() if m == module})
 
@@ -712,7 +735,7 @@ def judge_module(source: str, module: str) -> list[str]:
             function, call = key
             problems.append(
                 f"{module} {function}: {found[key]} call(s) of {call}, {allowed[key]} allowed; each needs an entry "
-                "in ALLOWED_CALLS with its reason, also when the receiver is not a path"
+                f"in ALLOWED_CALLS (section allowed_calls of {data_file_of(module)}) with its reason, also when the receiver is not a path"
             )
     return problems
 
@@ -1282,6 +1305,93 @@ class AStaleException(unittest.TestCase):
         ):
             with self.subTest((source, name)):
                 self.assertEqual(self.stale(source, name), [])
+
+
+class TheDataFolderIsRefusedWhenItIsNotWhatTheLoaderExpects(unittest.TestCase):
+    MODULES = {"treadle.shell.here"}
+    GOOD = b'{"module_exceptions": {"os": "a planted reason"}, "allowed_calls": {"f": {"os.open": {"count": 1, "reason": "a planted reason"}}}}'
+
+    def refused(self, files: dict) -> str:
+        with self.assertRaises(GuardDataError) as caught:
+            parse_guard_data(files, self.MODULES)
+        return str(caught.exception)
+
+    def test_a_good_file_loads_into_the_shape_of_the_two_lists(self):
+        """Pins the shape the rest of the test reads."""
+        exceptions, calls = parse_guard_data({"treadle.shell.here.json": self.GOOD}, self.MODULES)
+        self.assertEqual(exceptions, {"treadle.shell.here": {"os": "a planted reason"}})
+        self.assertEqual(calls, {("treadle.shell.here", "f", "os.open"): (1, "a planted reason")})
+
+    def test_a_section_may_be_absent_and_a_module_may_have_no_file(self):
+        """Pins the shape: a module with no entry has none."""
+        self.assertEqual(parse_guard_data({"treadle.shell.here.json": b'{"allowed_calls": {}}'}, self.MODULES), ({}, {}))
+        self.assertEqual(parse_guard_data({}, self.MODULES), ({}, {}))
+
+    def test_a_file_for_a_module_that_does_not_exist_is_refused_also_when_it_holds_no_entries(self):
+        for content in (self.GOOD, b"{}", b'{"module_exceptions": {}, "allowed_calls": {}}'):
+            with self.subTest(content):
+                message = self.refused({"treadle.shell.gone.json": content})
+                self.assertIn("treadle.shell.gone.json", message)
+                self.assertIn("not the file of a shell module", message)
+
+    def test_a_file_not_named_for_a_module_is_refused(self):
+        for name in ("treadle.shell.here.txt", "treadle.shell.here", "notes.json", "here.json"):
+            with self.subTest(name):
+                self.assertIn("not the file of a shell module", self.refused({name: self.GOOD}))
+
+    def test_an_entry_that_is_not_a_plain_file_is_refused(self):
+        self.assertIn("not a plain file", self.refused({"treadle.shell.here.json": None}))
+
+    def test_a_file_that_is_not_valid_json_is_refused_naming_the_file(self):
+        for content in (b"", b"{", b"{'a': 1}", b'{"module_exceptions": {}} trailing', b"\xff\xfe", b'{"allowed_calls": NaN}'):
+            with self.subTest(content):
+                self.assertIn("treadle.shell.here.json", self.refused({"treadle.shell.here.json": content}))
+
+    def test_a_key_written_twice_is_refused(self):
+        twice = b'{"module_exceptions": {"os": "one reason here", "os": "another reason here"}}'
+        self.assertIn("written twice", self.refused({"treadle.shell.here.json": twice}))
+        self.assertIn("written twice", self.refused({"treadle.shell.here.json": b'{"allowed_calls": {}, "allowed_calls": {}}'}))
+
+    def test_an_unknown_section_is_refused(self):
+        for content in (b'{"exceptions": {}}', b'{"module_exceptions": {}, "notes": []}'):
+            with self.subTest(content):
+                self.assertIn("unknown section", self.refused({"treadle.shell.here.json": content}))
+
+    def test_a_wrongly_shaped_entry_is_refused(self):
+        bad = {
+            "not an object": b"[]",
+            "section not an object": b'{"module_exceptions": []}',
+            "an exception name that guards nothing": b'{"module_exceptions": {"json": "a planted reason"}}',
+            "an exception reason that is not text": b'{"module_exceptions": {"os": 3}}',
+            "an exception reason that is empty": b'{"module_exceptions": {"os": " "}}',
+            "a function that is not an object": b'{"allowed_calls": {"f": []}}',
+            "a call that is not an object": b'{"allowed_calls": {"f": {"os.open": [1, "a planted reason"]}}}',
+            "a call with a key too few": b'{"allowed_calls": {"f": {"os.open": {"count": 1}}}}',
+            "a call with a key too many": b'{"allowed_calls": {"f": {"os.open": {"count": 1, "reason": "a planted reason", "n": 1}}}}',
+            "a count of zero": b'{"allowed_calls": {"f": {"os.open": {"count": 0, "reason": "a planted reason"}}}}',
+            "a count that is a bool": b'{"allowed_calls": {"f": {"os.open": {"count": true, "reason": "a planted reason"}}}}',
+            "a count that is text": b'{"allowed_calls": {"f": {"os.open": {"count": "1", "reason": "a planted reason"}}}}',
+            "a reason that is not text": b'{"allowed_calls": {"f": {"os.open": {"count": 1, "reason": null}}}}',
+            "an empty function name": b'{"allowed_calls": {"": {"os.open": {"count": 1, "reason": "a planted reason"}}}}',
+        }
+        for what, content in bad.items():
+            with self.subTest(what):
+                self.assertIn("treadle.shell.here.json", self.refused({"treadle.shell.here.json": content}))
+
+    def test_a_refusal_names_the_file_where_a_new_entry_goes(self):
+        self.assertEqual(data_file_of("treadle.shell.here"), "tests/by_value/shell_guard_data/treadle.shell.here.json")
+        problems = judge_module("import os\n", "treadle.shell.fresh")
+        self.assertTrue(any("MODULE_EXCEPTIONS" in p and data_file_of("treadle.shell.fresh") in p for p in problems), problems)
+        problems = judge_module("def f(d):\n    return d.copy()\n", "treadle.shell.fresh")
+        self.assertTrue(any("ALLOWED_CALLS" in p and data_file_of("treadle.shell.fresh") in p for p in problems), problems)
+
+
+class TheRealDataFolder(unittest.TestCase):
+    def test_every_file_in_it_is_the_plain_file_of_a_shell_module(self):
+        """Pins unchanged behaviour on the real folder: the import already refused anything else."""
+        names = {path.name for path in GUARD_DATA.iterdir()}
+        self.assertEqual(names, {f"{dotted_of(path)}.json" for path in shell_modules()} & names)
+        self.assertTrue(names)
 
 
 if __name__ == "__main__":

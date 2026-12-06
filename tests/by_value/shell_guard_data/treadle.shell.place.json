@@ -1,0 +1,16 @@
+{
+  "module_exceptions": {
+    "os": "_git passes the environment on to git; no file call",
+    "pathlib": "annotations only: no function constructs a Path (the module's Path method calls are listed in ALLOWED_CALLS)",
+    "tempfile": "make_fixture_place makes the `place` command's scratch folder"
+  },
+  "allowed_calls": {
+    "make_fixture_place": {
+      ".mkdir": {"count": 2, "reason": "the scratch clone (in a temporary folder) and the destination of the `place` command: the `place` command's own folder, named on the command line; nothing refuses one inside the state folder"},
+      "tempfile.TemporaryDirectory": {"count": 1, "reason": "the `place` command's scratch folder, in the system's temporary folder"}
+    },
+    "make_place_from_item": {
+      ".read_bytes": {"count": 1, "reason": "the item file named on the command line; nothing refuses one inside the state folder"}
+    }
+  }
+}

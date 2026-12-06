@@ -1,0 +1,5 @@
+{
+  "module_exceptions": {
+    "pathlib": "annotations only: prepare_place, preserve_closing and clean_place name Path for the state folder and the item root; no function constructs a Path"
+  }
+}

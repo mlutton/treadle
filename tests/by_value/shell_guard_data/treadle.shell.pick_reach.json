@@ -1,0 +1,22 @@
+{
+  "module_exceptions": {
+    "os": "reach_path_facts and its helpers open each folder below the item root without following a link, stat each name and find the real path of the item root; _barred asks for the user id"
+  },
+  "allowed_calls": {
+    "_open_folder": {
+      "os.open": {"count": 1, "reason": "a folder under the item root, opened without following a link: read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"}
+    },
+    "_open_root": {
+      "os.open": {"count": 1, "reason": "the item root, named in the item's own location: read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"}
+    },
+    "_identity": {
+      "os.fstat": {"count": 1, "reason": "a folder under the item root already opened: read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"}
+    },
+    "_look": {
+      "os.stat": {"count": 1, "reason": "a name under the item root, looked at without following a link: read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"}
+    },
+    "_real": {
+      "os.path.realpath": {"count": 1, "reason": "the item root's real path, checked after against the folder it names, and the account's home and runtime folders: read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"}
+    }
+  }
+}

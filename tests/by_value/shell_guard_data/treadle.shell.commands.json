@@ -1,0 +1,10 @@
+{
+  "module_exceptions": {
+    "pathlib": "annotations only: substitute_support's item_file (its .resolve call is listed in ALLOWED_CALLS)"
+  },
+  "allowed_calls": {
+    "substitute_support": {
+      ".resolve": {"count": 1, "reason": "a support path named in an item, beside the item file; nothing refuses one inside the state folder, and it is only resolved, not opened"}
+    }
+  }
+}
