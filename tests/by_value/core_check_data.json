@@ -6,6 +6,7 @@
     "inflight.py",
     "ledger.py",
     "place.py",
+    "pick_routing.py",
     "schema.py",
     "shapes.py",
     "shuttle.py",

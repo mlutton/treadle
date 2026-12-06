@@ -126,6 +126,9 @@ MODULE_EXCEPTIONS = {
         "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
         "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
+    "treadle.shell.pick_routing": {
+        "os": "read_regular names open flags, turns the descriptor the helper opened into a file object and looks at its mode; no path is given to any os call",
+    },
     "treadle.shell.place": {
         "os": "_git passes the environment on to git; no file call",
         "pathlib": "annotations only: no function constructs a Path (the module's Path method calls are listed in ALLOWED_CALLS)",
@@ -242,6 +245,7 @@ ALLOWED_BASES = {
 LEDGER = "the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"
 SHUTTLE = "a path the caller passes; no Treadle code calls this yet, so nothing yet keeps it out of the state folder: whoever connects it must, or must go through the helper"
 PLACE_COMMAND = "the `place` command's own folder, named on the command line; nothing refuses one inside the state folder"
+CABINET = "the cabinet, which the check of its location refuses to overlap the worked-on repositories, Treadle's checkout and Shuttle's; the helper opened the file without following a link, so the descriptor is of a file below the cabinet (nothing yet refuses a cabinet inside the state folder)"
 PACKAGE = "Treadle's own data in the package, not the state folder (the settings refuse a state folder inside Treadle's checkout)"
 ALLOWED_CALLS = {
     ("treadle.shell.ledger", "Ledger._open_at", ".mkdir"): (1, f"the folder of {LEDGER}"),
@@ -270,6 +274,8 @@ ALLOWED_CALLS = {
     ("treadle.shell.ledger", "Ledger._open_at", "._succeeds"): (1, "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"),
     ("treadle.shell.ledger", "Ledger.write", "._open"): (1, "the private state of the Write object that Ledger.write made and closes"),
     ("treadle.shell.ledger", "Ledger.write", "._broken"): (1, "the private state of the Write object that Ledger.write made and checks"),
+    ("treadle.shell.pick_routing", "read_regular", "os.fdopen"): (1, f"a file of {CABINET}"),
+    ("treadle.shell.pick_routing", "read_regular", "os.fstat"): (1, f"a file of {CABINET}"),
     ("treadle.shell.place", "make_fixture_place", ".mkdir"): (2, f"the scratch clone (in a temporary folder) and the destination of the `place` command: {PLACE_COMMAND}"),
     ("treadle.shell.place", "make_fixture_place", "tempfile.TemporaryDirectory"): (1, "the `place` command's scratch folder, in the system's temporary folder"),
     ("treadle.shell.place", "make_place_from_item", ".read_bytes"): (1, "the item file named on the command line; nothing refuses one inside the state folder"),
