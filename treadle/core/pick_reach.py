@@ -102,21 +102,13 @@ class Plan:
 
 
 def declared_parts(declared: object) -> tuple[str, ...] | None:
-    """The names of a declared path below the item root, with `.` dropped and `..` folded in; None
-    when it is not relative text or climbs above the root. The shell walks these names and no others."""
+    """The names of a declared path below the item root, with `.` and empty parts dropped; None when
+    it is not relative text or has a `..` part. A `..` is never folded away, because the names it
+    would cancel would then go unchecked; the shell walks these names and no others."""
     if not isinstance(declared, str) or declared.startswith("/") or "\x00" in declared:
         return None
-    parts: list[str] = []
-    for part in declared.split("/"):
-        if part in ("", "."):
-            continue
-        if part == "..":
-            if not parts:
-                return None
-            parts.pop()
-        else:
-            parts.append(part)
-    return tuple(parts)
+    parts = [part for part in declared.split("/") if part not in ("", ".")]
+    return None if ".." in parts else tuple(parts)
 
 
 def declared_paths(support: str | None, may_see: Sequence[str]) -> tuple[str, ...]:

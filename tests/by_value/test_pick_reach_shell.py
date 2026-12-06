@@ -95,9 +95,10 @@ class Facts(Tree):
         for declared in ("..", "../elsewhere", "support/../../elsewhere", str(self.elsewhere)):
             self.refused(self.plan(may_see=[declared]), "escapes_item_root")
 
-    def test_a_climb_that_stays_inside(self):
-        result = self.plan(may_see=["tools/../tools/lib"])
-        self.assertEqual(result.visible[-1], str(self.item / "tools" / "lib"))
+    def test_a_climb_is_refused_even_through_a_link_or_a_missing_name(self):
+        (self.item / "ln").symlink_to(self.elsewhere)
+        for declared in ("tools/../tools/lib", "ln/../support", "nothing/../support"):
+            self.refused(self.plan(may_see=[declared]), "escapes_item_root")
 
     @unittest.skipUnless(NOT_ROOT, "a superuser can read a folder whose mode forbids it")
     def test_an_unreadable_folder_cannot_be_established(self):
@@ -160,7 +161,6 @@ class Facts(Tree):
         checkout = self.item / "tools" / "shuttle"
         checkout.mkdir()
         self.refused(self.plan(may_see=["tools"], protected=(str(checkout),)), "overlaps_protected")
-        self.refused(self.plan(may_see=["tools/shuttle/.."], protected=(str(checkout),)), "overlaps_protected")
         self.assertIsInstance(self.plan(may_see=["tools/lib"], protected=(str(checkout),)), core.Plan)
 
     def test_the_account_folders_are_barred_and_hold_the_user_home(self):

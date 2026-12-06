@@ -90,9 +90,9 @@ class RefusedAtAdmission(unittest.TestCase):
     def test_an_escape_is_refused_before_its_facts_are_read(self):
         self.refused(plan(support="..", path_facts=core.PathFacts(None, (), None, BARRED)), "escapes_item_root")
 
-    def test_a_path_that_climbs_and_stays_inside_is_judged_by_where_it_ends(self):
-        result = plan(support="a/../support", path_facts=facts(["a/../support"], script=script_file()))
-        self.assertEqual(result.visible, ("/work/item/support",))
+    def test_a_climb_is_refused_even_when_it_stays_inside(self):
+        for declared in ("a/../support", "support/.."):
+            self.refused(plan(support=declared, path_facts=facts(())), "escapes_item_root")
 
     def test_each_kind_of_root_overlaps_in_both_directions(self):
         # The ledger, state folder, cabinet, Treadle and Shuttle checkouts arrive as protected roots,
