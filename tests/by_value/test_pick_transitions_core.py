@@ -7,6 +7,7 @@ end, and the values a caller may not hand in.
 
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -332,6 +333,35 @@ class Row15TheJudge(unittest.TestCase):
         action = judge_step(result(None, "time_limit"))
         self.assertTrue(ends(action, "stopped", 1, run_id(6)))
         self.assertIsNone(action.judge)
+
+
+    def test_pick_transitions_row9_comes_before_rows_10_and_12(self):
+        late = event(FACT_AT, accepted(result(1, "time_limit")), stdout_equal=True)
+        self.assertTrue(ends(pick.next_action(ITEM, at(FACT_AT), late), "stopped", 1, run_id(1)))
+        slow_step = event(STEP_AT, accepted(result(3, "time_limit")))
+        self.assertTrue(ends(pick.next_action(ITEM, at(STEP_AT), slow_step), "stopped", 1, run_id(2)))
+
+    def test_pick_transitions_a_local_failure_verdict_beats_a_closing_claim_refusal(self):
+        verdict = shuttle.local_failure(shuttle.FOLDER_UNUSABLE, "no folder")
+        action = pick.next_action(ITEM, at(STEP_AT), event(STEP_AT, verdict, record_refused_claim()))
+        self.assertEqual((type(action), action.kind), (pick.LocalFailure, shuttle.FOLDER_UNUSABLE))
+
+    def test_pick_transitions_a_closing_claim_refusal_beats_a_stopped_or_refused_verdict(self):
+        for verdict in (
+            shuttle.no_record_verdict(result(None, shuttle.NO_RECORD), True),
+            shuttle.no_record_verdict(result(None, shuttle.NO_RECORD), False),
+        ):
+            with self.subTest(decision=verdict.decision):
+                action = pick.next_action(ITEM, at(STEP_AT), event(STEP_AT, verdict, record_refused_claim()))
+                self.assertTrue(ends(action, "record_refused", 1, run_id(2)))
+
+    def test_pick_transitions_row15_the_judge_is_given_each_checks_own_exit_code(self):
+        checks = (pick.CheckRecord("unit", run_id(4), 7, False), pick.CheckRecord("lint", run_id(5), 0, True))
+        res = judge_result("pass")
+        with mock.patch.object(pick_judge, "read_judge", wraps=pick_judge.read_judge) as spy:
+            action = judge_step(res, checks)
+        spy.assert_called_once_with(res, [{"name": "unit", "exit_code": 7}, {"name": "lint", "exit_code": 0}])
+        self.assertTrue(ends(action, "ejected", 1, None, "pass_over_failed_check"))
 
 
 class TheOrder(unittest.TestCase):
