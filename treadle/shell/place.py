@@ -41,7 +41,7 @@ def _place_errors(folder: str = core.PLACES):
         raise PlaceError(core.refusal_for(error.refusal, folder)) from error
 
 
-def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None, stdin: str | None = None) -> str:
+def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None, stdin: str | None = None, quiet: bool = False) -> str:
     """The one place git is run. The caller's GIT_ variables, global config and hooks are dropped."""
     env = core.git_environment(os.environ, os.devnull)
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -60,6 +60,8 @@ def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None, st
     except OSError as error:  # git is not there, or cwd is
         raise PlaceError(core.git_failure(args[0], str(error))) from error
     if done.returncode != 0:
+        raise PlaceError(core.git_failure(args[0], done.stderr))
+    if quiet and done.stderr.strip():  # a command that answers on stdout and warns on stderr did not fully answer
         raise PlaceError(core.git_failure(args[0], done.stderr))
     return done.stdout.strip()
 
@@ -197,7 +199,8 @@ def place_object_check(state: Path, place_id: str, commit: str) -> str:
     _ok(core.check_commit(commit))
     with _open_places(state) as places:  # places must be a real folder, not a link
         folder = places.place(place_id)
-    return _git(folder, "cat-file", "--batch-check", stdin=f"{commit}\n")
+    # GIT_DIR: the place's own repository or nothing, never a parent folder's; quiet: an unreadable or corrupt object is no answer
+    return _git(folder, "cat-file", "--batch-check", stdin=f"{commit}\n", extra={"GIT_DIR": ".git"}, quiet=True)
 
 
 def keep_closing(state: Path, repository: str, place_id: str, run_id: str, closing: str) -> str:

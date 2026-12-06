@@ -432,6 +432,25 @@ class PreserveTests(Base):
         error = self.refused(lambda: self.keep("run-1", opening, closing), "git_failed")
         self.assertEqual(error.exit_code, 4)
 
+    def test_pick_places_a_corrupt_object_or_a_parent_repository_is_never_an_absent_object(self):
+        folder, opening = self.first()
+        closing = close(folder, "out.txt", "changed\n")
+        loose = folder / ".git" / "objects" / closing[:2] / closing[2:]
+        loose.unlink()  # loose objects are read-only files
+        loose.write_bytes(b"not a git object")
+        error = self.refused(lambda: self.keep("run-1", opening, closing), "git_failed")
+        self.assertEqual(error.exit_code, 4)
+        git(self.root, *place_core.init_args())  # a repository above the place must not be found in its stead
+        os.rename(folder / ".git", folder / ".git-away")
+        error = self.refused(lambda: self.keep("run-1", opening, closing), "git_failed")
+        self.assertEqual(error.exit_code, 4)
+
+    def test_pick_places_a_closing_id_that_is_not_a_commit_object_is_record_refused(self):
+        folder, opening = self.first()
+        tree = git(folder, "rev-parse", "HEAD^{tree}")
+        error = self.refused(lambda: self.keep("run-1", opening, tree), core.CLOSING_ABSENT)
+        self.assertEqual(error.exit_code, 1)
+
     def test_pick_places_git_that_cannot_be_started_in_the_keep_is_exit_4(self):
         folder, opening = self.first()
         closing = close(folder, "out.txt", "changed\n")

@@ -144,7 +144,10 @@ class ObjectStateTests(unittest.TestCase):
     def test_pick_places_gits_answer_about_an_object_is_present_or_absent_and_nothing_else_is_an_answer(self):
         self.assertEqual(core.object_state(f"{CLOSING} commit 232", CLOSING), core.PRESENT)
         self.assertEqual(core.object_state(f"{CLOSING} missing", CLOSING), core.ABSENT)
-        for answer in (f"{CLOSING} tree 12", f"{CLOSING} commit", f"{CLOSING} commit x", f"{OTHER} missing", "", "fatal: not a git repository", None, 3):
+        for kind in ("tree", "blob", "tag"):
+            self.assertEqual(core.object_state(f"{CLOSING} {kind} 12", CLOSING), core.ABSENT)
+        for answer in (f"{CLOSING} commit", f"{CLOSING} commit x", f"{CLOSING} commit \u00b2", f"{CLOSING} commit \u0661\u0662", f"{CLOSING} 7 12",
+                       f"{OTHER} missing", "", "fatal: not a git repository", None, 3):
             with self.subTest(answer=answer):
                 self.assertIsNone(core.object_state(answer, CLOSING))
 

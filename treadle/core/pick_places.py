@@ -13,10 +13,13 @@ be verified (the pick ends with that outcome), 4 for everything else (the commit
 and no outcome is written).
 """
 
+import re
 from collections.abc import Mapping, Sequence
 
 from treadle.core import ledger, pick_checkpoint, place, state_folder
 from treadle.core.inflight import RUNNING
+
+_SIZE = re.compile(r"[0-9]+")
 
 EXIT_RECORD_REFUSED = 1
 EXIT_FAILED = 4
@@ -164,7 +167,7 @@ def check_closing_claim(
     if place.check_commit(record_after):
         return _refuse(RECORD_REFUSED, CLOSING_INVALID, f"the record's closing commit is not a commit id: {record_after!r}")
     if verification == ABSENT:
-        return _refuse(RECORD_REFUSED, CLOSING_ABSENT, f"the closing commit {record_after} is not in the place")
+        return _refuse(RECORD_REFUSED, CLOSING_ABSENT, f"the closing commit {record_after} is not a commit in the place")
     if verification == DIFFERS:
         return _refuse(RECORD_REFUSED, CLOSING_NOT_KEPT, f"the reference kept for {record_after} does not lead to it")
     if verification not in (PRESENT, KEPT):
@@ -173,19 +176,20 @@ def check_closing_claim(
 
 
 def object_state(answer: object, commit: object) -> str | None:
-    """PRESENT or ABSENT from git's one-line answer to `cat-file --batch-check` for a commit; None for any other line.
+    """PRESENT or ABSENT from git's one-line answer to `cat-file --batch-check` for a claimed commit; None for any other line.
 
-    The answer is `<id> missing`, or `<id> commit <size>` for a commit. Another type or text is not an answer
-    about this commit: the shell reports it as a failure, never as an absent object.
+    The answer is `<id> missing`, or `<id> <type> <size>`. A commit is PRESENT; an object of another type
+    (a tree, a blob, a tag) is ABSENT, because the claimed commit is not a commit in the place. Text that is
+    not that shape is not an answer about this commit: the shell reports it as a failure, never as an absent object.
     """
     if not isinstance(answer, str):
         return None
     words = answer.split(" ")
-    if len(words) < 2 or words[0] != commit:
-        return None
     if words == [commit, "missing"]:
         return ABSENT
-    return PRESENT if words[1] == "commit" and len(words) == 3 and words[2].isdigit() else None
+    if len(words) != 3 or words[0] != commit or not _SIZE.fullmatch(words[2]) or not words[1].isalpha():
+        return None
+    return PRESENT if words[1] == "commit" else ABSENT
 
 
 def claims_closing(record_after: object) -> bool:
