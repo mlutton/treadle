@@ -43,9 +43,11 @@ class RemovalTests(unittest.TestCase):
         self.assertEqual(got, (("pick-a-r1", "pick-b-r1"), ()))
 
     def test_pick_recovery_abandoned_picks_of_one_call_do_not_protect_each_other(self):
-        # pick-b's last running line is not abandoned-and-shared here: it only has its own id, so pick-a's place goes.
-        others = [("pick-b", running("pick-b-r1"))]
+        # pick-b is abandoned in this call and its last running line names pick-a's settled run: it protects nothing.
+        others = [("pick-b", running("pick-a-r1", settled=False))]
         self.assertEqual(plan([view("pick-a", "pick-a-r1")], others, ids=("pick-a", "pick-b")), (("pick-a-r1",), ()))
+        # The same line from a pick outside the call does protect it.
+        self.assertEqual(plan([view("pick-a", "pick-a-r1")], others, ids=("pick-a",)), ((), (("pick-a-r1", "active_elsewhere"),)))
 
     def test_pick_recovery_nothing_to_do_gives_nothing(self):
         self.assertEqual(plan([]), ((), ()))
@@ -83,6 +85,18 @@ class OwnershipTests(unittest.TestCase):
         # pick-b names pick-a's run: not owned by pick-b, and pick-a's own claim is shared.
         got = plan([view("pick-a", "pick-a-r1", "pick-a-r2"), view("pick-b", "pick-a-r1")])
         self.assertEqual(got, (("pick-a-r2",), (("pick-a-r1", "uncertain_history"),)))
+
+    def test_pick_recovery_two_claims_are_uncertain_before_any_later_rule_is_looked_at(self):
+        # pick-a's own run is unsettled, which alone would be no_settlement; pick-b naming it makes it uncertain first.
+        unsettled = view("pick-a", running("pick-a-r1", settled=False))
+        got = plan([unsettled, view("pick-b", running("pick-a-r1", settled=False))])
+        self.assertEqual(got, ((), (("pick-a-r1", "uncertain_history"),)))
+
+    def test_pick_recovery_an_id_with_two_verdicts_is_never_removed(self):
+        # Two views of one pick: the first says settled, the second says its newest line for the run is unsettled.
+        settled, unsettled = view("pick-a", "pick-a-r1"), view("pick-a", running("pick-a-r1", settled=False))
+        for views in ((settled, unsettled), (unsettled, settled)):
+            self.assertEqual(plan(list(views), ids=("pick-a",)), ((), (("pick-a-r1", "no_settlement"),)))
 
     def test_pick_recovery_a_view_for_a_pick_not_in_the_abandoned_ids_is_ignored(self):
         self.assertEqual(plan([view("pick-a", "pick-a-r1")], ids=("pick-b",)), ((), ()))

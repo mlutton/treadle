@@ -128,6 +128,16 @@ class RecoveryTests(Base):
         self.assertEqual(shell.recover_abandoned_places(self.ledger, self.state, later.abandoned), (("pick-a-r1", "active_elsewhere"),))
         self.assertEqual(self.names(), ["pick-a-r1"])
 
+    def test_pick_recovery_a_pick_in_the_call_does_not_protect_another_picks_place(self):
+        # pick-b, still going on another line, is handed in as abandoned and names pick-a's place in its last running
+        # line. Two picks then name the place, so it is uncertain, and it is not protected as another pick's.
+        later = self.abandoned()
+        other = self.start("pick-b", OTHER_LINE)
+        self.do_run(other, "pick-a-r1", settled=False)
+        got = shell.recover_abandoned_places(self.ledger, self.state, (*later.abandoned, "pick-b"))
+        self.assertEqual(got, (("pick-a-r1", "uncertain_history"),))
+        self.assertEqual(self.names(), ["pick-a-r1"])
+
     def test_pick_recovery_an_id_that_is_not_the_picks_own_is_left_whatever_the_disk_holds(self):
         later = self.abandoned(runs=("run-1",))
         self.assertEqual(shell.recover_abandoned_places(self.ledger, self.state, later.abandoned), (("run-1", "uncertain_history"),))
