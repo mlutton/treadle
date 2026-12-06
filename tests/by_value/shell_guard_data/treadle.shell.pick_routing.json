@@ -1,0 +1,11 @@
+{
+  "module_exceptions": {
+    "os": "read_regular names open flags, turns the descriptor the helper opened into a file object and looks at its mode; no path is given to any os call"
+  },
+  "allowed_calls": {
+    "read_regular": {
+      "os.fdopen": {"count": 1, "reason": "a file of the cabinet, which the check of its location refuses to overlap the worked-on repositories, Treadle's checkout and Shuttle's; the helper opened the file without following a link, so the descriptor is of a file below the cabinet (nothing yet refuses a cabinet inside the state folder)"},
+      "os.fstat": {"count": 1, "reason": "a file of the cabinet, which the check of its location refuses to overlap the worked-on repositories, Treadle's checkout and Shuttle's; the helper opened the file without following a link, so the descriptor is of a file below the cabinet (nothing yet refuses a cabinet inside the state folder)"}
+    }
+  }
+}

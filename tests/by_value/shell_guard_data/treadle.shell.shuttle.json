@@ -1,0 +1,19 @@
+{
+  "module_exceptions": {
+    "os": "read_kept calls the disk; _wait passes the environment on; _stop signals Shuttle's process group",
+    "pathlib": "make_reference and read_record construct Path (the module's Path method calls are listed in ALLOWED_CALLS)"
+  },
+  "allowed_calls": {
+    "make_reference": {
+      ".read_bytes": {"count": 1, "reason": "a file Shuttle was asked to keep: a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"}
+    },
+    "read_kept": {
+      "os.open": {"count": 1, "reason": "a file Shuttle kept, read without following a link: a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"},
+      "os.fdopen": {"count": 1, "reason": "a file Shuttle kept: a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"},
+      "os.fstat": {"count": 1, "reason": "a file Shuttle kept: a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"}
+    },
+    "_record_bytes": {
+      ".open": {"count": 1, "reason": "the record Shuttle wrote: a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"}
+    }
+  }
+}

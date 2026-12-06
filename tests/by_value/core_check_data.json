@@ -6,15 +6,15 @@
     "inflight.py",
     "ledger.py",
     "pick_checkpoint.py",
-    "pick_reach.py",
-    "pick_judge.py",
-    "pick_places.py",
-    "pick_session.py",
-    "place.py",
     "pick_command.py",
     "pick_ids.py",
     "pick_inventory.py",
+    "pick_judge.py",
+    "pick_places.py",
+    "pick_reach.py",
     "pick_routing.py",
+    "pick_session.py",
+    "place.py",
     "schema.py",
     "shapes.py",
     "shuttle.py",
@@ -81,7 +81,7 @@
     "__name__": "the name of a type, in a refusal's text (type(error).__name__)"
   },
   "private_exceptions": {
-    "self._x, cls._x": "a class reads its own private state",
-    "_name (one underscore, a bare name)": "a module's own helper, defined in the module; importing one from another module is refused"
+    "_name (one underscore, a bare name)": "a module's own helper, defined in the module; importing one from another module is refused",
+    "self._x, cls._x": "a class reads its own private state"
   }
 }

@@ -1,0 +1,5 @@
+{
+  "module_exceptions": {
+    "os": "_git passes the environment and the null device on to git; no file call"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "module_exceptions": {
+    "pathlib": "annotations only: PickSession and start_pick name Path for the state folder; no function constructs a Path"
+  }
+}

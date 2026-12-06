@@ -1,0 +1,6 @@
+{
+  "module_exceptions": {
+    "os": "try_lock, Pick.release, begin_pick and line_report close the helper's descriptors; try_lock names open flags; begin_pick reads the process id",
+    "pathlib": "annotations only: try_lock, line_report and begin_pick name Path for the state folder"
+  }
+}

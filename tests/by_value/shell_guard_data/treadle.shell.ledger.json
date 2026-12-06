@@ -1,0 +1,50 @@
+{
+  "module_exceptions": {
+    "fcntl": "Ledger._locked locks the ledger repository's folder",
+    "open": "Write._do writes a pick's files in the ledger repository",
+    "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
+    "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)"
+  },
+  "allowed_calls": {
+    "Ledger._open_at": {
+      ".mkdir": {"count": 1, "reason": "the folder of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".iterdir": {"count": 1, "reason": "the folder of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "os.open": {"count": 1, "reason": "the marker file of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "os.fdopen": {"count": 1, "reason": "the marker file of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "._git": {"count": 3, "reason": "a private method of the Ledger class, called by the class's own classmethod on the instance it just made; no disk call of its own"},
+      "._locked": {"count": 1, "reason": "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"},
+      "._show": {"count": 1, "reason": "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"},
+      "._succeeds": {"count": 1, "reason": "a private method of the Ledger class, called by the class's own classmethod on the instance it just made"}
+    },
+    "_read_marker": {
+      ".read_text": {"count": 1, "reason": "the marker file of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".is_file": {"count": 1, "reason": "the marker file of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".is_symlink": {"count": 1, "reason": "the marker file of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"}
+    },
+    "Ledger._restore": {
+      ".unlink": {"count": 1, "reason": "an untracked file under picks/ of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".is_dir": {"count": 1, "reason": "picks/ of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "os.walk": {"count": 1, "reason": "picks/ of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "os.rmdir": {"count": 1, "reason": "an empty folder under picks/ of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".mkdir": {"count": 1, "reason": "picks/ of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"}
+    },
+    "Ledger._locked": {
+      "os.open": {"count": 1, "reason": "the folder of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check), locked while a write is made"},
+      "fcntl.flock": {"count": 1, "reason": "the lock on the folder of the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"}
+    },
+    "Write._facts": {
+      ".is_symlink": {"count": 1, "reason": "a pick's state-lines file in the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".read_text": {"count": 1, "reason": "a pick's state-lines file in the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      ".is_file": {"count": 1, "reason": "a pick's state-lines file in the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "os.listdir": {"count": 1, "reason": "a pick's folder in the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"}
+    },
+    "Write._do": {
+      ".mkdir": {"count": 1, "reason": "a pick's folder in the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"},
+      "open": {"count": 2, "reason": "a pick's files in the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"}
+    },
+    "Ledger.write": {
+      "._open": {"count": 1, "reason": "the private state of the Write object that Ledger.write made and closes"},
+      "._broken": {"count": 1, "reason": "the private state of the Write object that Ledger.write made and checks"}
+    }
+  }
+}
