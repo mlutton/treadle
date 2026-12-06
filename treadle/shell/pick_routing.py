@@ -134,7 +134,11 @@ def load_cabinet(
     if refusal is not None:
         return refusal
     roles = core.roles_to_resolve(used_roles)
-    with state_folder.open_state(real) as root:
+    try:
+        root = state_folder.open_state(real)  # the cabinet may have gone since it was looked at
+    except StateFolderError:
+        return core.check_cabinet_location(path, real, False, ())
+    with root:
         routing = core.check_routing(read_regular(root, core.ROUTING_FILE, core.ROUTING_CAP), roles)
         if isinstance(routing, Refusal):
             return routing

@@ -100,6 +100,19 @@ class AdmissionTests(Base):
         other.mkdir()
         self.assertIsInstance(self.load(forbidden=[("the worked-on repository", other)]), core.Cabinet)
 
+    def test_a_cabinet_that_goes_between_the_look_and_the_read_is_refused_not_raised(self):
+        real = shell.state_folder.open_state
+        calls = []
+
+        def once(path):
+            calls.append(path)
+            if len(calls) > 1:
+                raise shell.StateFolderError(core.Refusal("x", "x", "gone", 3))
+            return real(path)
+
+        with mock.patch.object(shell.state_folder, "open_state", once):
+            self.assertEqual(self.code(self.load()), "cabinet_unreadable")
+
     def test_a_forbidden_root_is_judged_by_its_real_path(self):
         link = self.root / "tolink"
         link.symlink_to(self.root)
