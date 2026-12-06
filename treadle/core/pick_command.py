@@ -138,12 +138,14 @@ def judge_item(read: ItemRead | Refusal) -> Judged | Refusal:
 class GitFacts:
     """What git said at a folder: its top folder, the commit at HEAD and whether the tree is clean.
 
-    Each is None when git could not say. A tree is clean when it has no change and no untracked file, ignored
-    files apart."""
+    Each is None when git could not say. `clean` is whether the tree has no change and no untracked file, ignored
+    files apart; `ignored_code` whether git ignores a Python file there (an ignore rule must not hide code).
+    A tree is accepted only when `clean` is True and `ignored_code` is False (`_dirty_refusal`)."""
 
     root: str | None
     head: str | None
     clean: bool | None
+    ignored_code: bool | None = False
 
 
 @dataclass(frozen=True)
@@ -198,7 +200,7 @@ def _head_refusal(label: str, checkout: Checkout) -> Refusal | None:
 
 def _dirty_refusal(label: str, checkout: Checkout) -> Refusal | None:
     git = checkout.git
-    if not isinstance(git, GitFacts) or git.clean is not True:
+    if not isinstance(git, GitFacts) or git.clean is not True or git.ignored_code is not False:
         return refuse("source_checkout_dirty", f"{label} is not clean, or could not be checked (code is read from a clean checkout only): {checkout.path}")
     return None
 

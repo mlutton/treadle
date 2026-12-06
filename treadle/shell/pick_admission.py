@@ -2,7 +2,8 @@
 
 `admit_pick(argv, environ)` reads what the core needs, in the order the dependencies allow, hands it all to
 `check_admission` and, only when that admits, opens the ledger (the one write; a new ledger folder gets its
-marker commit). A refusal is returned, never raised. An unexpected error and a stop signal are not caught: the
+marker commit). A refusal is returned, never raised. A ledger that cannot be used for another reason than its settings or
+location (a failed or damaged one) is not a refusal: it raises, and the boundary reports it with exit 4. An unexpected error and a stop signal are not caught: the
 command's boundary reports them (exit 4), and nothing has been started.
 
 `start_admitted_pick(admitted, pick_id)` calls `start_pick` once for the id it is given. It takes no lock of
@@ -26,7 +27,7 @@ from treadle.core import pick_reach as reach_core
 from treadle.core import pick_routing as routing_core
 from treadle.shell import pick_reach, pick_routing, schema, state_folder
 from treadle.shell.checkout_facts import look_at_checkout, treadle_checkout
-from treadle.shell.ledger import Ledger, LedgerError, Settings, check_locations
+from treadle.shell.ledger import Ledger, Settings, SettingsRefused, check_locations
 from treadle.shell.pick_session import PickSession, start_pick
 
 
@@ -102,7 +103,7 @@ def _plans(core_item: core.Judged, item_root: str, worked_on: tuple[str, ...], p
 # The admission
 
 
-def _refusal_of(error: LedgerError) -> core.Refusal:
+def _refusal_of(error: SettingsRefused) -> core.Refusal:
     return core.refuse(error.code or "ledger_refused", str(error))
 
 
@@ -112,7 +113,7 @@ def _locate(environ: Mapping[str, str], worked_on: tuple[str, ...], checkout: st
         return core.SettingsFacts(read, None)
     try:
         ledger_real, state_real = check_locations(Settings.from_environment(environ), worked_on=[Path(root) for root in worked_on], checkout=Path(checkout))
-    except LedgerError as error:
+    except SettingsRefused as error:
         return core.SettingsFacts(read, _refusal_of(error))
     return core.SettingsFacts(read, core.Located(str(ledger_real), str(state_real)))
 
@@ -167,7 +168,7 @@ def admit_at(argv: list[str], environ: Mapping[str, str], allow_roles: bool, tre
         return result
     try:
         opened = Ledger.open(Settings.from_environment(environ), worked_on=[Path(root) for root in worked_on], checkout=Path(treadle))
-    except LedgerError as error:
+    except SettingsRefused as error:
         return _refusal_of(error)
     return Admitted(result, opened, Path(result.located.state_path))
 

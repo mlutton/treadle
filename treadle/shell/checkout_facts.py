@@ -45,8 +45,8 @@ def _answer(folder: str, *args: str) -> str | None:
 def git_root_facts(path: str) -> core.GitFacts | core.Refusal:
     """The top folder, HEAD commit and cleanliness git reports at a folder, or a refusal when git cannot be run.
 
-    Clean means no change, no untracked file, and no ignored Python file (an ignore rule must not hide code);
-    other ignored files, such as interpreter caches, do not count."""
+    Only what git said is reported; the core decides what it means (`clean` ignores ignored files, `ignored_code`
+    says whether git ignores a Python file)."""
     probe = _git(path, "rev-parse", "--show-toplevel")
     if probe is None:
         return core.refuse("git_unavailable", f"git cannot be run in {path}")
@@ -55,10 +55,12 @@ def git_root_facts(path: str) -> core.GitFacts | core.Refusal:
     head = _answer(path, "rev-parse", "--verify", "--quiet", "HEAD")
     status = _git(path, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")
     ignored = _git(path, "ls-files", "--others", "--ignored", "--exclude-standard")
-    clean = None
-    if status is not None and status.returncode == 0 and ignored is not None and ignored.returncode == 0:
-        clean = status.stdout.strip() == "" and not any(line.endswith(".py") for line in ignored.stdout.splitlines())
-    return core.GitFacts(probe.stdout.strip(), head, clean)
+    clean = ignored_code = None
+    if status is not None and status.returncode == 0:
+        clean = status.stdout.strip() == ""
+    if ignored is not None and ignored.returncode == 0:
+        ignored_code = any(line.endswith(".py") for line in ignored.stdout.splitlines())
+    return core.GitFacts(probe.stdout.strip(), head, clean, ignored_code)
 
 
 def _has_shuttle_package(real: str) -> bool:

@@ -148,6 +148,12 @@ class TheTableTests(unittest.TestCase):
                 self.assertEqual(("source_head_unreadable", 3), code(admit(roots=good_roots(own=checkout(OWN, head=bad)))))
                 self.assertEqual(("source_head_unreadable", 3), code(admit(roots=good_roots(shuttle=checkout(SHUTTLE, head=bad, package=True)))))
 
+    def test_pick_admission_an_ignored_python_file_or_an_unknown_one_counts_as_a_change(self):
+        for ignored in (True, None):
+            with self.subTest(ignored=ignored):
+                roots = good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, ignored)))
+                self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
+
     def test_pick_admission_a_checkout_that_is_not_clean_is_refused_and_so_is_one_that_could_not_be_checked(self):
         for clean in (False, None):
             with self.subTest(clean=clean):

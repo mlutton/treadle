@@ -152,6 +152,19 @@ class AdmissionTests(Base):
         self.refused(self.admit(environ={**self.environ, "TREADLE_CABINET": str(self.fixture.treadle)}), "cabinet_overlap")
         self.no_pick_written()
 
+    def test_pick_admission_a_folder_that_is_not_a_ledger_is_refused_and_a_failing_open_is_not_a_refusal(self):
+        self.fixture.ledger.mkdir()
+        (self.fixture.ledger / "stranger.txt").write_text("x")
+        found = self.admit()
+        self.assertIsInstance(found, core.Refusal)
+        self.assertEqual(3, found.exit_code)
+        self.fixture.ledger.joinpath("stranger.txt").unlink()
+        self.fixture.ledger.rmdir()
+        from treadle.shell.ledger import WriteFailed
+        with mock.patch.object(Ledger, "open", side_effect=WriteFailed("git failed")):
+            with self.assertRaises(WriteFailed):
+                self.admit()
+
     def test_pick_admission_a_ledger_inside_the_worked_on_folder_is_refused(self):
         inside = self.fixture.root / "fixture"
         inside.mkdir()
