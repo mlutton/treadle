@@ -81,7 +81,6 @@ EVIDENCE_HASH_DIFFERS = "evidence_hash_differs"
 STATEMENT_ON_OTHER_ENDING = "statement_on_other_ending"
 SHAPE_HASH_DIFFERS = "shape_hash_differs"
 SHAPE_HASH_MISSING = "shape_hash_missing"
-STATEMENT_FACTS_MALFORMED = "statement_facts_malformed"
 
 
 class RecordRefused(Exception):
@@ -636,6 +635,13 @@ def check_request_record(data: bytes, sent: Call) -> RecordRefused | None:
     return None
 
 
+def request_record_unreadable(copy: Unreadable) -> RecordRefused | None:
+    """Shuttle's copy of the request, not read: nothing there is no copy to check; anything else there (a link, a folder, a pipe, too large, unreadable) is refused."""
+    if copy.problem == ABSENT:
+        return None
+    return RecordRefused(REQUEST_RECORD_DIFFERS, f"Shuttle's copy of the request {copy.reason}")
+
+
 def _identity_refusal(header: dict, sent: Call) -> RecordRefused | None:
     for name, expected, kind in (
         ("request_id", sent.request_id, REQUEST_ID_DIFFERS),
@@ -670,11 +676,11 @@ def judge_pick_record(data: bytes, record_path: str, sent: Call) -> Plan:
             wanted.append(_named(want, sent, f"{sent.request_id}.{want.role.replace(' ', '-')}.kept"))
     if location is not None:
         if plan.result.statement_sha256 is None:
-            raise RecordRefused(STATEMENT_FACTS_MALFORMED, "the record names a kept statement but gives no hash for it")
+            raise RecordRefused(MALFORMED, "the record names a kept statement but gives no hash for it")
         statement = Wanted("statement", location, plan.result.statement_sha256, limit=STATEMENT_CAP, parse=plan.result.statement_state == "right_shape")
         wanted.append(_named(statement, sent, f"{sent.request_id}.statement.kept"))
     elif plan.result.statement_state == "right_shape":
-        raise RecordRefused(STATEMENT_FACTS_MALFORMED, "the record has a statement of the right shape but no kept file")
+        raise RecordRefused(MALFORMED, "the record has a statement of the right shape but no kept file")
     return Plan(plan.result, tuple(wanted))
 
 
@@ -716,5 +722,5 @@ def finish_pick(plan: Plan, readings: "dict[str, Reading | Unreadable]", sent: C
     if shaped and result.ending == "ended_by_itself" and got is None:
         raise RecordRefused(SHAPE_HASH_MISSING, "the call ended by itself but the record has no hash of the statement shape")
     if result.statement_state == "right_shape" and got is None:
-        raise RecordRefused(STATEMENT_FACTS_MALFORMED, "the record has a statement of the right shape but no hash of that shape")
+        raise RecordRefused(MALFORMED, "the record has a statement of the right shape but no hash of that shape")
     return finish(plan, readings, capped)

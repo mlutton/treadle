@@ -182,7 +182,7 @@ def read_pick_record(call: Call, records: Folder, capped: bool, cap: float, stan
     try:
         copy = read_record_file(records, f"{call.request_id}.request.json", core.RECORD_CAP)
         plan = core.judge_pick_record(data, record_path, call)
-        refusal = None if isinstance(copy, Unreadable) else core.check_request_record(copy, call)
+        refusal = core.check_request_record(copy, call) if isinstance(copy, bytes) else core.request_record_unreadable(copy)
         if refusal:
             raise refusal
         readings = {want.role: _read_child(records, want.name, want.keep, want.limit) for want in plan.wanted}

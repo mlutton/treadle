@@ -354,50 +354,50 @@ class PickCall(TempCase):
     def assertLocal(self, verdict: core.PickVerdict, kind: str, ledger: str = core.LEDGER_RUNNING_ONLY):
         self.assertEqual((verdict.decision, verdict.exit_code, verdict.ledger_write, verdict.kind), (core.LOCAL_FAILURE, 4, ledger, kind), verdict.message)
 
-    def test_pick_call_start_request_document_occupied_is_not_replaced(self):
+    def test_pick_call_record_start_request_document_occupied_is_not_replaced(self):
         (self.root / "documents/slugify-r04.json").write_text("mine")
         self.assertLocal(self.start(self.role_call()), core.REQUEST_OCCUPIED)
         self.assertEqual((self.root / "documents/slugify-r04.json").read_text(), "mine")
 
-    def test_pick_call_start_request_document_that_is_a_link_is_occupied_and_not_followed(self):
+    def test_pick_call_record_start_request_document_that_is_a_link_is_occupied_and_not_followed(self):
         outside = self.root / "outside"
         (self.root / "documents/slugify-r04.json").symlink_to(outside)
         self.assertLocal(self.start(self.role_call()), core.REQUEST_OCCUPIED)
         self.assertFalse(outside.exists())
 
-    def test_pick_call_start_outcome_record_occupied(self):
+    def test_pick_call_record_start_outcome_record_occupied(self):
         (self.root / "records/slugify-r04.outcome.json").write_text("{}")
         self.assertLocal(self.start(self.role_call()), core.OUTCOME_OCCUPIED)
         self.assertEqual(list((self.root / "documents").iterdir()), [])
 
-    def test_pick_call_start_statement_copy_destination_occupied(self):
+    def test_pick_call_record_start_statement_copy_destination_occupied(self):
         (self.root / "documents/statement.json").write_text("{}")
         self.assertLocal(self.start(self.role_call()), core.STATEMENT_COPY_OCCUPIED)
         self.assertEqual([p.name for p in (self.root / "documents").iterdir()], ["statement.json"])
 
-    def test_pick_call_start_a_folder_that_cannot_be_used(self):
+    def test_pick_call_record_start_a_folder_that_cannot_be_used(self):
         self.assertLocal(self.start(a_call(self.root), closed="documents"), core.FOLDER_UNUSABLE)
         self.assertLocal(self.start(a_call(self.root), closed="records"), core.FOLDER_UNUSABLE)
 
-    def test_pick_call_start_a_statement_copy_that_is_not_in_the_documents_folder_cannot_be_checked(self):
+    def test_pick_call_record_start_a_statement_copy_that_is_not_in_the_documents_folder_cannot_be_checked(self):
         self.assertLocal(self.start(self.role_call(statement_path=self.root / "elsewhere/statement.json")), core.FOLDER_UNUSABLE)
 
-    def test_pick_call_start_records_folder_that_is_not_the_calls(self):
+    def test_pick_call_record_start_records_folder_that_is_not_the_calls(self):
         (self.root / "other").mkdir()
         call = a_call(self.root, records=self.root / "other")
         self.assertLocal(self.start(call), core.FOLDER_UNUSABLE)
 
-    def test_pick_call_start_occupied_comes_before_unusable(self):
+    def test_pick_call_record_start_occupied_comes_before_unusable(self):
         (self.root / "records/item-r01.outcome.json").write_text("{}")
         self.assertLocal(self.start(a_call(self.root), closed="documents"), core.OUTCOME_OCCUPIED)
 
-    def test_pick_call_start_process_that_cannot_start_is_a_local_failure_with_the_request_left(self):
+    def test_pick_call_record_start_process_that_cannot_start_is_a_local_failure_with_the_request_left(self):
         with mock.patch.object(shell.subprocess, "Popen", side_effect=OSError("no")):
             verdict = self.start(a_call(self.root))
         self.assertLocal(verdict, core.PROCESS_NOT_STARTED, core.LEDGER_PRIOR_RUNNING_ONLY)
         self.assertTrue((self.root / "documents/item-r01.json").is_file())
 
-    def test_pick_call_start_a_call_that_cannot_be_made_is_raised(self):
+    def test_pick_call_record_start_a_call_that_cannot_be_made_is_raised(self):
         with self.assertRaises(ValueError):
             self.start(a_call(self.root, "judge"))
 
@@ -473,6 +473,15 @@ class PickCall(TempCase):
         (self.root / "records/slugify-r04.request.json").write_text(json.dumps(copy))
         self.assertEqual(self.read(self.role_call()).decision, core.ACCEPTED)
 
+    def test_pick_call_record_request_copy_that_is_a_link_or_a_folder_is_refused(self):
+        self.put()
+        copy = self.root / "records/slugify-r04.request.json"
+        copy.mkdir()
+        self.assertRefused(self.read(self.role_call()), core.REQUEST_RECORD_DIFFERS)
+        copy.rmdir()
+        copy.symlink_to(self.root / "nothing")
+        self.assertRefused(self.read(self.role_call()), core.REQUEST_RECORD_DIFFERS)
+
     def named(self, old: str, new: str):
         """Edit the record text: every place it names `old` names `new` instead."""
         record = self.root / "records/slugify-r04.outcome.json"
@@ -541,7 +550,7 @@ class PickCall(TempCase):
 
     def test_pick_call_record_a_named_statement_without_a_hash_is_refused(self):
         self.put(edit=lambda r: (r["receipt"]["executor"]["statement_state"].update(value="wrong_shape"), r["receipt"]["executor"]["statement_hash"].update(state="none", value=None)))
-        self.assertRefused(self.read(self.role_call()), core.STATEMENT_FACTS_MALFORMED)
+        self.assertRefused(self.read(self.role_call()), core.MALFORMED)
 
     def ends(self, word: str):
         return lambda r: r["receipt"]["ending"]["ending"].update(value=word)
