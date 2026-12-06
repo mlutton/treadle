@@ -300,9 +300,9 @@ class RoleRoute:
     provenance: Mapping[str, object]
 
 
-def route_role(cabinet: Cabinet, role: str, references: Sequence[shuttle.Reference]) -> RoleRoute | Refusal:
+def route_role(routing: Routing, role: str, references: Sequence[shuttle.Reference]) -> RoleRoute | Refusal:
     """The route for a role, the same for the judge and a builder. `references` are those sent with the call."""
-    entry = cabinet.routing.entries.get(role)
+    entry = routing.entries.get(role)
     if entry is None:
         return _refuse("role_missing", f"the routing file has no entry for the role {role}")
     return RoleRoute(
@@ -312,7 +312,7 @@ def route_role(cabinet: Cabinet, role: str, references: Sequence[shuttle.Referen
             "vendor": entry.vendor,
             "model": entry.model,
             "effort": entry.effort,
-            "routing_sha256": cabinet.routing.sha256,
+            "routing_sha256": routing.sha256,
             "routing_entry_sha256": entry.sha256,
             "references_sent": {reference.name: reference.sha256 for reference in references},
         },

@@ -286,8 +286,8 @@ class RouteTests(unittest.TestCase):
 
     def test_the_builder_and_the_judge_go_the_same_way(self):
         cabinet, refs = self.cabinet()
-        builder = core.route_role(cabinet, "builder", refs)
-        judge = core.route_role(cabinet, "judge", ())
+        builder = core.route_role(cabinet.routing, "builder", refs)
+        judge = core.route_role(cabinet.routing, "judge", ())
         self.assertEqual(builder.entry, cabinet.routing.entries["builder"])
         self.assertEqual(set(builder.provenance), set(judge.provenance))
         self.assertEqual(builder.provenance["routing_sha256"], judge.provenance["routing_sha256"])
@@ -299,7 +299,7 @@ class RouteTests(unittest.TestCase):
 
     def test_a_role_the_routing_lacks_is_refused(self):
         cabinet, _ = self.cabinet()
-        self.assertEqual(core.route_role(cabinet, "other", ()).code, "role_missing")
+        self.assertEqual(core.route_role(cabinet.routing, "other", ()).code, "role_missing")
 
     def test_the_command_is_the_two_strings_in_order(self):
         self.assertEqual(core.command_argv("/usr/bin/python3", "/s/builder.py"), ("/usr/bin/python3", "/s/builder.py"))
