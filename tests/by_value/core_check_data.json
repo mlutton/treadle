@@ -12,6 +12,7 @@
     "place.py",
     "pick_command.py",
     "pick_ids.py",
+    "pick_inventory.py",
     "pick_routing.py",
     "schema.py",
     "shapes.py",
