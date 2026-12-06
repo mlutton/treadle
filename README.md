@@ -79,6 +79,10 @@ outcome (written once) and one file per ruling. Each write is one commit, made
 under a lock; a failed commit raises and the folder is put back to the last
 commit. Nothing is pushed. Only pointers and hashes belong in it, never source.
 
+## The pick session
+
+`treadle/shell/pick_session.py` gives a pick a session. `start_pick(ledger, state, pick_id, item_id, repository, ticket, item)` takes an already-opened ledger, refuses a generated pick id outside `[a-z0-9][a-z0-9-]{0,63}` (`FormRefused`, code `invalid_pick_id`), then calls `begin_pick`: it takes the line-of-work lock and commits the item, the started line and the abandonment of earlier unfinished picks on the line in one transaction. It returns a `PickSession` (`pick`, `abandoned`; leaving its `with` block lets the lock go). `append_running(session, line)` commits a running line and `finish_pick(session, outcome, ending)` commits the opaque outcome and the ended line together, while the lock is still taken; ending is terminal. A write is refused (`WriteRefused`, code `invalid_pick_update`) unless the argument is the live session, its lock is still the taken one, its pick is the newest on the line, and its last state is started or running. `exit_for_start_error(error)` gives 3 for `LineOpen`, `LineHeld` and `InFlightRefused` and 4 for anything else. An id already used reaches the caller as `WriteRefused` with code `pick_exists`, the start and its abandonment rolled back; the retry is the caller's. `LedgerError` carries the refusal's `code` (None when built from a message alone). The decisions are in `treadle/core/pick_session.py`, on values.
+
 ## Checking a change
 
 Run `./checks/all.sh` before handing a change off. It is the one command, takes no arguments and runs from anywhere. It stops at the first failing stage and ends with `check: passed` or `check: failed: <stage>`. Its stages, each under a file-size limit, an address-space limit and a time budget:
