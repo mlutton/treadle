@@ -680,7 +680,7 @@ def judge_pick_record(data: bytes, record_path: str, sent: Call) -> Plan:
     if state is not None and state not in STATEMENT_STATES:
         raise RecordRefused(MALFORMED, f"the record's statement state {state!r} is not one of Shuttle's")
     if state is None and location is not None:
-        raise RecordRefused(MALFORMED, "the record names a kept statement but says none was left")
+        raise RecordRefused(MALFORMED, "the record names a kept statement but gives no statement state")
     if state is not None and sent.statement_shape is None:
         raise RecordRefused(MALFORMED, "the record has a statement for a call that sent no statement shape")
     wanted = []
