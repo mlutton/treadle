@@ -517,11 +517,10 @@ class PickGuardDecisions(unittest.TestCase):
 
     def test_pick_call_record_the_request_records_statement_copy_must_be_the_calls(self):
         call = a_call(statement_path="/docs/s.json")
-        text = request_copy
-        self.assertIsNone(core.check_request_record(text({"statement_location": "/docs/s.json"}), call))
-        self.assertEqual(core.check_request_record(text({"statement_location": "/x"}), call).kind, core.REQUEST_RECORD_DIFFERS)
-        self.assertEqual(core.check_request_record(text({}), call).kind, core.REQUEST_RECORD_DIFFERS)
-        self.assertIsNone(core.check_request_record(text({}), a_call()))
+        self.assertIsNone(core.check_request_record(request_copy({"statement_location": "/docs/s.json"}), call))
+        self.assertEqual(core.check_request_record(request_copy({"statement_location": "/x"}), call).kind, core.REQUEST_RECORD_DIFFERS)
+        self.assertEqual(core.check_request_record(request_copy({}), call).kind, core.REQUEST_RECORD_DIFFERS)
+        self.assertIsNone(core.check_request_record(request_copy({}), a_call()))
         for bad in (b"[", request_copy("[", raw=True), request_copy(3, raw=True)):
             self.assertEqual(core.check_request_record(bad, call).kind, core.REQUEST_RECORD_DIFFERS)
 
@@ -561,8 +560,15 @@ class PickGuardDecisions(unittest.TestCase):
 
     def test_pick_call_record_a_request_copy_is_verified_exactly_when_it_is_not_refused(self):
         call = a_call(statement_path="/docs/s.json")
-        for data in (request_copy({"statement_location": "/docs/s.json"}), request_copy({"statement_location": "/x"}), request_copy({}, round=2), b"["):
+        named = {"statement_location": "/docs/s.json"}
+        accepted = request_copy(named)
+        differing = (request_copy({"statement_location": "/x"}), request_copy({}, round=2), b"[",
+                     request_copy(named, round=2), request_copy(named, request_id="other-r01"), request_copy(named, record_version=12))
+        self.assertTrue(core.request_record_verified(accepted, call))
+        for data in (accepted, *differing):
             self.assertEqual(core.request_record_verified(data, call), core.check_request_record(data, call) is None)
+        for data in differing:
+            self.assertFalse(core.request_record_verified(data, call))
 
 
 if __name__ == "__main__":
