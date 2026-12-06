@@ -356,9 +356,28 @@ def record_unreadable(error_name: str) -> RecordRefused:
 # ---- records ----
 
 
+class _RepeatedKey(ValueError):
+    def __init__(self, key: str):
+        super().__init__(f"the key {key!r} is there twice")
+        self.key = key
+
+
+def _no_repeated_key(pairs: list[tuple[str, object]]) -> dict:
+    """The `object_pairs_hook` of every document this module reads: an object that holds a key twice is refused,
+    at any depth, instead of the last one winning. The records and statements come from outside."""
+    found: dict = {}
+    for key, value in pairs:
+        if key in found:
+            raise _RepeatedKey(key)
+        found[key] = value
+    return found
+
+
 def _json(data: bytes, what: str):
     try:
-        return json.loads(data.decode("utf-8"))
+        return json.loads(data.decode("utf-8"), object_pairs_hook=_no_repeated_key)
+    except _RepeatedKey as error:
+        raise RecordRefused(NOT_JSON, f"the {what} is not valid JSON: it repeats the key {error.key[:40]!r}") from error
     except (ValueError, RecursionError) as error:
         raise RecordRefused(NOT_JSON, f"the {what} is not valid JSON: {type(error).__name__}") from error
 
@@ -689,7 +708,7 @@ def check_request_record(data: bytes, sent: Call) -> RecordRefused | None:
     if refusal:
         return RecordRefused(REQUEST_RECORD_DIFFERS, f"Shuttle's copy of the request: {refusal}")
     try:
-        document = json.loads(record["input"]) if isinstance(record.get("input"), str) else None
+        document = json.loads(record["input"], object_pairs_hook=_no_repeated_key) if isinstance(record.get("input"), str) else None
     except (ValueError, RecursionError):
         document = None
     if not isinstance(document, dict):

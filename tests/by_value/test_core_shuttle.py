@@ -405,6 +405,70 @@ class Requests(unittest.TestCase):
         self.assertEqual(core.record_name("item-r01"), "item-r01.outcome.json")
 
 
+class RepeatedKeys(Refused):
+    """A key held twice in an object is refused at any depth, in each document read: the last one never wins.
+    The text is written by hand because `json.dumps` cannot repeat a key."""
+
+    def outcome(self, where: str) -> bytes:
+        """A saved outcome record whose text holds one key twice: in the header, or below it (the receipt)."""
+        record, _ = load("role-done")
+        text = json.dumps(record)
+        before, after = {"header": ('"header": {', '"header": {"round": 2, '), "below": ('"receipt": {', '"receipt": {"executor": {}, ')}[where]
+        self.assertIn(before, text)
+        return text.replace(before, after, 1).encode()
+
+    def test_an_outcome_record_that_repeats_a_header_key(self):
+        refused = self.refused(core.NOT_JSON, self.outcome("header"))
+        self.assertIn("'round'", str(refused))
+
+    def test_an_outcome_record_that_repeats_a_key_below_the_header(self):
+        refused = self.refused(core.NOT_JSON, self.outcome("below"))
+        self.assertIn("'executor'", str(refused))
+
+    def test_a_pick_call_outcome_record_that_repeats_a_key(self):
+        for where in ("header", "below"):
+            with self.subTest(where), self.assertRaises(core.RecordRefused) as caught:
+                core.judge_pick_record(self.outcome(where), f"{FOLDER}/x.outcome.json", a_call())
+            self.assertEqual(caught.exception.kind, core.NOT_JSON)
+
+    def test_a_kept_statement_that_repeats_a_key(self):
+        text = b'{"claim": "done", "claim": "done"}'
+        record, files = load("role-done")
+        record["receipt"]["executor"]["statement_hash"]["value"] = core.sha256_bytes(text)
+        files[f"{FOLDER}/slugify-r04.statement.kept"] = text
+        self.assertIn("'claim'", str(self.refused(core.NOT_JSON, record, files)))
+
+    def test_a_request_copy_that_repeats_a_header_key(self):
+        data = request_copy({}).replace(b'"header": {', b'"header": {"round": 2, ', 1)
+        self.assertEqual(core.check_request_record(data, a_call()).kind, core.REQUEST_RECORD_DIFFERS)
+
+    def test_a_request_copy_that_repeats_a_key_below_the_header(self):
+        data = request_copy({}).replace(b'"input": ', b'"input": "{}", "input": ', 1)
+        self.assertEqual(core.check_request_record(data, a_call()).kind, core.REQUEST_RECORD_DIFFERS)
+
+    def test_a_request_copys_input_that_repeats_a_key(self):
+        data = request_copy('{"statement_location": null, "statement_location": null}', raw=True)
+        self.assertEqual(core.check_request_record(data, a_call()).kind, core.REQUEST_RECORD_DIFFERS)
+
+    def test_a_repeated_key_in_a_nested_object_of_the_input(self):
+        data = request_copy('{"reach": {"visible": [], "visible": []}}', raw=True)
+        self.assertEqual(core.check_request_record(data, a_call()).kind, core.REQUEST_RECORD_DIFFERS)
+
+    def test_the_request_copy_bool_agrees_with_the_check_on_a_repeated_key(self):
+        call = a_call()
+        good = request_copy({})
+        bad = good.replace(b'"header": {', b'"header": {"round": 2, ', 1)
+        for data in (good, bad):
+            self.assertEqual(core.request_record_verified(data, call), core.check_request_record(data, call) is None)
+        self.assertTrue(core.request_record_verified(good, call))
+        self.assertFalse(core.request_record_verified(bad, call))
+
+    def test_the_saved_records_are_still_accepted(self):
+        for name, (record, files) in SETS.items():
+            with self.subTest(name):
+                judge(record, files)
+
+
 class TheShapeSent(unittest.TestCase):
     def sent(self, purpose: str = "judge", shape=VERDICT) -> core.Call:
         if purpose == "command":
