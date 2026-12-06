@@ -107,6 +107,8 @@ def declared_parts(declared: object) -> tuple[str, ...] | None:
     would cancel would then go unchecked; the shell walks these names and no others."""
     if not isinstance(declared, str) or declared.startswith("/") or "\x00" in declared:
         return None
+    if declared == "":
+        return None
     parts = [part for part in declared.split("/") if part not in ("", ".")]
     return None if ".." in parts else tuple(parts)
 
@@ -181,15 +183,18 @@ def plan_reach(
     `protected_roots` and `worked_on_roots` are real paths: the ledger, the state folder, the
     cabinet, the Treadle and Shuttle checkouts, and each worked-on repository or fixture. A declared
     folder that is one of them, holds one or lies inside one is refused. Each declared path is judged
-    in the order given (the support folder, then `may_see`), and for each the first row of the table that
-    matches wins; a path that leaves the item root has nothing to look at, so it is refused before
-    its facts are read. Then the script is judged.
+    in the order given (the support folder, then `may_see`). Escapes (an empty path, an absolute one, or
+    one with a `..` part) are judged for every declared path first, because such a path has nothing to
+    look at; then, path by path, the first row of the table that matches wins (walk, then overlap).
+    Then the script is judged.
     """
     declarations = declared_paths(support, may_see)
     labelled = [("support", support)] if support is not None else []
     labelled += [("may_see", path) for path in may_see]
     all_parts = [declared_parts(declared) for _, declared in labelled]
     for index, (label, declared) in enumerate(labelled):
+        if declared == "":
+            return _refuse(ADMISSION_EXIT, "declared_empty", f"{label} is an empty path, which names nothing; name a folder below the item root or take it out of the item")
         if all_parts[index] is None:
             return _refuse(ADMISSION_EXIT, "escapes_item_root", f"{label} {declared!r} is not a path below the item root; give a relative path that stays inside it")
     needs_root = bool(declarations) or script_name is not None

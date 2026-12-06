@@ -172,6 +172,47 @@ class Facts(Tree):
         self.assertTrue(all(path.startswith("/") for _, path in facts.barred))
 
 
+class Mutations(Tree):
+    """Each test fails when one safeguard of the shell's walk is taken out; the name says which."""
+
+    def test_an_item_root_that_can_be_read_but_not_searched_cannot_be_established(self):
+        if not NOT_ROOT:
+            self.skipTest("a superuser can search a folder whose mode forbids it")
+        self.item.chmod(0o444)
+        self.addCleanup(self.item.chmod, 0o755)
+        self.refused(self.plan(), "facts_missing")
+        self.refused(self.plan(support=None, may_see=["tools"], script=None), "facts_missing")
+
+    def test_a_link_that_the_name_check_misreports_as_a_folder_is_not_followed_on_open(self):
+        (self.item / "ln").symlink_to(self.item / "tools")
+        following = lambda name, parent: os.stat(name, dir_fd=parent)  # noqa: E731
+        with mock.patch.object(shell, "_look", side_effect=following):
+            self.refused(self.plan(may_see=["ln"]), "facts_missing")
+
+    def test_a_root_whose_real_path_leads_elsewhere_is_not_established(self):
+        real = os.path.realpath
+        lies = lambda path: str(self.elsewhere) if path == str(self.item) else real(path)  # noqa: E731
+        with mock.patch.object(shell, "_real", side_effect=lies):
+            self.refused(self.plan(), "facts_missing")
+
+    def test_a_real_path_with_a_link_in_it_is_not_walked(self):
+        (self.base / "alias").symlink_to(self.item)
+        real = os.path.realpath
+        lies = lambda path: str(self.base / "alias") if path == str(self.item) else real(path)  # noqa: E731
+        with mock.patch.object(shell, "_real", side_effect=lies):
+            self.refused(self.plan(), "facts_missing")
+
+    def test_a_folder_swapped_between_the_look_and_the_open_is_not_established(self):
+        other = os.stat(self.elsewhere)
+        look = shell._look
+
+        def swapped(name, parent):
+            return other if name == "tools" else look(name, parent)
+
+        with mock.patch.object(shell, "_look", side_effect=swapped):
+            self.refused(self.plan(may_see=["tools"]), "facts_missing")
+
+
 class AccountFolders(Tree):
     def test_an_account_that_cannot_be_found_refuses_everything(self):
         with mock.patch.object(shell.pwd, "getpwuid", side_effect=KeyError("no account")):

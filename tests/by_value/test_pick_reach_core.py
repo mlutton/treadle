@@ -87,6 +87,12 @@ class RefusedAtAdmission(unittest.TestCase):
         for declared in ("/etc", "..", "../x", "a/../../x", "/work/item/support"):
             self.refused(plan(support=None, may_see=[declared], script_name=None, path_facts=facts(())), "escapes_item_root")
 
+    def test_an_empty_declared_path_is_refused_and_a_dot_is_the_item_root(self):
+        self.refused(plan(support="", path_facts=facts(())), "declared_empty")
+        self.refused(plan(support=None, may_see=[""], script_name=None, path_facts=facts(())), "declared_empty")
+        self.assertIsNone(core.declared_parts(""))
+        self.assertEqual(core.declared_parts("."), ())
+
     def test_an_escape_is_refused_before_its_facts_are_read(self):
         self.refused(plan(support="..", path_facts=core.PathFacts(None, (), None, BARRED)), "escapes_item_root")
 
