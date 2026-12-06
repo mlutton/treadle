@@ -640,5 +640,26 @@ class PickGuardDecisions(unittest.TestCase):
             self.assertFalse(core.request_record_verified(data, call))
 
 
+class KeptNames(unittest.TestCase):
+    """The names of a call's kept files come from one function, which the guard of a pick's call uses."""
+
+    def test_kept_name_is_the_request_id_the_role_with_dashes_and_the_kept_ending(self):
+        self.assertEqual(core.kept_name("slugify-r04", "standard output"), "slugify-r04.standard-output.kept")
+        self.assertEqual(core.kept_name("slugify-r04", "standard error"), "slugify-r04.standard-error.kept")
+        self.assertEqual(core.kept_name("slugify-r04", "statement"), "slugify-r04.statement.kept")
+
+    def test_kept_name_is_the_name_the_guard_wants_for_each_kept_file_of_a_real_record(self):
+        call = a_call(purpose="role", request_id="slugify-r04", thread="slugify", round=1, records=FOLDER,
+                      instruction="do", statement_path="/s.json", statement_shape=HAND_OFF)
+        record, _ = load("role-done")
+        plan = core.judge_pick_record(encode(record), f"{FOLDER}/slugify-r04.outcome.json", call)
+        self.assertEqual({want.role for want in plan.wanted}, {"standard output", "standard error", "statement"})
+        for want in plan.wanted:
+            self.assertEqual(want.name, core.kept_name("slugify-r04", want.role))
+
+    def test_the_outcome_key_for_the_version_read_is_a_named_export(self):
+        self.assertEqual(core.OUTCOME_ACCEPTED_VERSION_KEY, "record_version_accepted")
+
+
 if __name__ == "__main__":
     unittest.main()
