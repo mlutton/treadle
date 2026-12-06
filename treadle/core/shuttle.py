@@ -668,11 +668,29 @@ def record_file_name(named_path: object, sent_records_path: str, expected_name: 
 
 
 def check_request_record(data: bytes, sent: Call) -> RecordRefused | None:
-    """Shuttle's copy of the request, when there is one: it must name the statement copy the call asked for."""
+    """Shuttle's copy of the request, when there is one: it must be a request record of the accepted version whose
+    header names this call's request id, kind, thread and round, and whose input names the statement copy the call asked for.
+
+    Every refusal is `REQUEST_RECORD_DIFFERS`, in this order: not a JSON object or no header object, another record
+    type, another version, another identity, an input that cannot be read, another statement copy."""
     try:
         record = _json(data, "request record")
-        document = json.loads(record["input"]) if isinstance(record, dict) and isinstance(record.get("input"), str) else None
-    except (RecordRefused, ValueError, RecursionError):
+    except RecordRefused:
+        record = None
+    header = record.get("header") if isinstance(record, dict) else None
+    if not isinstance(header, dict):
+        return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request is not one this module reads")
+    if header.get("record_type") != "request":
+        return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request is not a request record")
+    version = header.get("record_version")
+    if type(version) is not int or version != ACCEPTED_RECORD_VERSION:
+        return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request is not of the accepted version")
+    refusal = _identity_refusal(header, sent)
+    if refusal:
+        return RecordRefused(REQUEST_RECORD_DIFFERS, f"Shuttle's copy of the request: {refusal}")
+    try:
+        document = json.loads(record["input"]) if isinstance(record.get("input"), str) else None
+    except (ValueError, RecursionError):
         document = None
     if not isinstance(document, dict):
         return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request is not one this module reads")
@@ -753,19 +771,8 @@ def evidence_is_verified(want: Wanted, reading: "Reading | Unreadable") -> bool:
 
 
 def request_record_verified(data: bytes, sent: Call) -> bool:
-    """Whether Shuttle's copy of the request is one of this call's: a request record of the accepted version whose
-    header names this request id, kind, thread and round, and whose input names the statement copy the call asked for."""
-    try:
-        record = _json(data, "request record")
-    except RecordRefused:
-        return False
-    header = record.get("header") if isinstance(record, dict) else None
-    if not isinstance(header, dict) or header.get("record_type") != "request":
-        return False
-    version = header.get("record_version")
-    if type(version) is not int or version != ACCEPTED_RECORD_VERSION:
-        return False
-    return _identity_refusal(header, sent) is None and check_request_record(data, sent) is None
+    """Whether Shuttle's copy of the request is one of this call's: `check_request_record` refuses nothing."""
+    return check_request_record(data, sent) is None
 
 
 def _evidence_refusal(want: Wanted, reading: "Reading | Unreadable") -> RecordRefused | None:
