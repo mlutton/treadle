@@ -160,6 +160,7 @@ class Reading:
     ending: str
     ejected_because: str | None
     pick_exit: int
+    verdict_line: str = ""  # the outcome's required `judge.verdict_line`: always empty text, since the verdict is read from the field only
     ledger_write: str = shuttle.LEDGER_ENDING_AND_OUTCOME
 
 

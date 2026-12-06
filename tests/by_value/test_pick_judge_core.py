@@ -272,6 +272,12 @@ class ReadingTests(unittest.TestCase):
         self.assertTrue({core.PASS_OVER_FAILED_CHECK, core.NO_VERDICT, core.ASSUMED, core.CANNOT_RULE} <= because)
 
 
+class VerdictLineTests(unittest.TestCase):
+    def test_the_verdict_line_is_empty_text_in_every_row(self):
+        for res in (result("pass"), result("fix", exit_code=1), result(exit_code=None), result(state="wrong_shape", body=None)):
+            self.assertEqual(read(res).verdict_line, "")
+
+
 class ChecksTests(unittest.TestCase):
     def test_every_check_met_is_about_observed_exit_codes(self):
         self.assertTrue(core.checks_all_met([]))
