@@ -164,7 +164,7 @@ def make_pick_fixture(root, item_bytes: bytes, cabinet_files: dict, support_file
 def run_pick_command(fixture: PickFixture, argv: list[str]) -> CommandResult:
     """Run `python -m treadle <argv>` from the Treadle checkout in the fixture's environment, and wait for it."""
     result = subprocess.run(
-        [sys.executable, "-m", "treadle", *argv], cwd=fixture.treadle, env=fixture.environ,
+        [sys.executable, "-B", "-m", "treadle", *argv], cwd=fixture.treadle, env=fixture.environ,
         capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS,
     )
     return CommandResult(result.returncode, result.stdout, result.stderr)
@@ -175,7 +175,7 @@ def start_stand_in(fixture: PickFixture, document: Path) -> subprocess.Popen:
 
     Its own session, so a test can stop the whole group. The caller waits for it and closes its pipes."""
     return subprocess.Popen(
-        [sys.executable, "-m", "shuttle", "run", str(document)], cwd=fixture.shuttle, env=fixture.environ,
+        [sys.executable, "-B", "-m", "shuttle", "run", str(document)], cwd=fixture.shuttle, env=fixture.environ,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
     )
 
