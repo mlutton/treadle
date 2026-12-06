@@ -101,6 +101,7 @@ ALLOWED_IMPORTS = {
     "datetime": "the clock, for the time of a ledger line",
     "errno": "error numbers",
     "json": "documents as text",
+    "pwd": "the account's home folder, from the system's record",
     "signal": "stopping Shuttle",
     "stat": "mode tests on a value",
     "subprocess": "running git and Shuttle",
@@ -126,6 +127,9 @@ MODULE_EXCEPTIONS = {
         "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
         "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
+    "treadle.shell.pick_reach": {
+        "os": "reach_path_facts and its helpers open each folder below the item root without following a link, stat each name and find the real path of the item root; _barred asks for the user id",
+    },
     "treadle.shell.place": {
         "os": "_git passes the environment on to git; no file call",
         "pathlib": "annotations only: no function constructs a Path (the module's Path method calls are listed in ALLOWED_CALLS)",
@@ -147,9 +151,10 @@ ALLOWED_NAMES = {
     "errno": frozenset({"errorcode"}),
     "fcntl": frozenset(),
     "json": frozenset({"JSONDecodeError", "dumps", "loads"}),
-    "os": frozenset({"environ", "devnull", "getpid", "killpg", "close", "path"}),
+    "os": frozenset({"environ", "devnull", "getpid", "getuid", "killpg", "close", "path"}),
     "os.path": frozenset({"dirname", "join"}),
     "pathlib": frozenset({"Path"}),
+    "pwd": frozenset({"getpwuid"}),
     "shutil": frozenset(),
     "signal": frozenset(),
     "stat": frozenset(),
@@ -242,6 +247,7 @@ ALLOWED_BASES = {
 LEDGER = "the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"
 SHUTTLE = "a path the caller passes; no Treadle code calls this yet, so nothing yet keeps it out of the state folder: whoever connects it must, or must go through the helper"
 PLACE_COMMAND = "the `place` command's own folder, named on the command line; nothing refuses one inside the state folder"
+ITEM = "read only, and never created or changed; the item's tree is trusted owner input, and nothing refuses one inside the state folder (a pick's places and ledger are checked as overlaps by `treadle.core.pick_reach`)"
 PACKAGE = "Treadle's own data in the package, not the state folder (the settings refuse a state folder inside Treadle's checkout)"
 ALLOWED_CALLS = {
     ("treadle.shell.ledger", "Ledger._open_at", ".mkdir"): (1, f"the folder of {LEDGER}"),
@@ -274,6 +280,11 @@ ALLOWED_CALLS = {
     ("treadle.shell.place", "make_fixture_place", "tempfile.TemporaryDirectory"): (1, "the `place` command's scratch folder, in the system's temporary folder"),
     ("treadle.shell.place", "make_place_from_item", ".read_bytes"): (1, "the item file named on the command line; nothing refuses one inside the state folder"),
     ("treadle.shell.commands", "substitute_support", ".resolve"): (1, "a support path named in an item, beside the item file; nothing refuses one inside the state folder, and it is only resolved, not opened"),
+    ("treadle.shell.pick_reach", "_open_folder", "os.open"): (1, f"a folder under the item root, opened without following a link: {ITEM}"),
+    ("treadle.shell.pick_reach", "_open_root", "os.open"): (1, f"the item root, named in the item's own location: {ITEM}"),
+    ("treadle.shell.pick_reach", "_identity", "os.fstat"): (1, f"a folder under the item root already opened: {ITEM}"),
+    ("treadle.shell.pick_reach", "_look", "os.stat"): (1, f"a name under the item root, looked at without following a link: {ITEM}"),
+    ("treadle.shell.pick_reach", "_real", "os.path.realpath"): (1, f"the item root's real path, checked after against the folder it names, and the account's home and runtime folders: {ITEM}"),
     ("treadle.shell.schema", "load_schema", ".read_text"): (1, f"the shape files of {PACKAGE}"),
     ("treadle.shell.shuttle", "make_reference", ".read_bytes"): (1, f"a file Shuttle was asked to keep: {SHUTTLE}"),
     ("treadle.shell.shuttle", "read_kept", "os.open"): (1, f"a file Shuttle kept, read without following a link: {SHUTTLE}"),
