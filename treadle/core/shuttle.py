@@ -162,6 +162,11 @@ def ended_normally(result: Result) -> bool:
     return result.ending == "ended_by_itself"
 
 
+def never_started(result: Result) -> bool:
+    """Did Shuttle say the run could not be started (Shuttle's ending `could_not_start`)."""
+    return result.ending == "could_not_start"
+
+
 @dataclass(frozen=True)
 class Wanted:
     """A kept file the record names. The shell reads it once into a `Reading` and hands it back."""
