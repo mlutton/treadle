@@ -37,6 +37,9 @@ Rows of the event, first match wins (the pick's exit is 1 for every end but the 
 The standard output answer is read for a fact that ended normally and nowhere else; a fact that expects output and comes with no answer is the caller's mistake. A value that fits no
 row (an unknown decision, an accepted verdict with no result, a position past the item's calls, an event for
 another call than the next one) is the caller's mistake and raises `ValueError`.
+
+`assemble_outcome` is the other half: from the item, the facts the shell gathered for each call and where the pick
+ended, it makes the outcome document, or says why the facts do not fit together. It is below `next_action`.
 """
 
 from dataclasses import dataclass
@@ -48,6 +51,18 @@ COMMAND, ROLE = "command", "role"  # the kind of a call; the judge's own is JUDG
 STEP_FAILED = "step_failed"
 EXIT_ENDED = 1
 EXIT_LOCAL = 4
+
+# The outcome document: its shape's name, the words it writes and the bounds of the text this module composes.
+OUTCOME_SCHEMA = "outcome/1"
+NO_RECORD_ENDING = "no_record"  # the ending of a run that left no record
+JUDGE_NAME = JUDGE  # the judge's run is named for its phase
+JUDGE_ENDINGS = (pick_judge.PASS, pick_judge.FIX, pick_judge.RESHAPE, pick_judge.EJECTED)  # the endings the judge's reading gives
+FACT_ONLY_ENDING, STEP_ONLY_ENDING = pick_inventory.FACTS_NOT_MET, STEP_FAILED
+ENDINGS = (*JUDGE_ENDINGS, FACT_ONLY_ENDING, STEP_ONLY_ENDING, shuttle.STOPPED, shuttle.REFUSED, shuttle.RECORD_REFUSED)
+REASON_TEXT_CAP = 4000  # characters kept of a reason text this module composes; well under `ledger.MAX_TEXT_CHARS`
+EXPECTED_EXIT = "exit code {}"  # a fact's reading, `{}` its expected exit code
+EXPECTED_OUTPUT_ADDED = ", standard output as given"  # added when the fact expects standard output
+EXPECTED_CHECK = "exit code 0"
 
 
 @dataclass(frozen=True)
@@ -241,3 +256,309 @@ def next_action(item: dict, progress: Progress, event: Event | None) -> Run | En
     else:
         checks = checks + (CheckRecord(entry["name"], run_id, result.exit_code, result.exit_code == 0),)
     return _next(item, Progress(progress.pick_id, progress.position + 1, progress.ordinal + 1, checks))
+
+
+# The outcome
+
+
+@dataclass(frozen=True)
+class AttemptFacts:
+    """What the shell knows of the attempt as a whole: the item file's hash, the two commits it ran from and the
+    routing file's hash (all as the outcome's `attempt` and `item_sha256` hold them)."""
+
+    item_sha256: str
+    treadle_commit: str
+    shuttle_commit: str
+    routing_sha256: str
+
+
+@dataclass(frozen=True)
+class SentReference:
+    """A reference sent with a call: its name, its file relative to the cabinet folder, its hash and size."""
+
+    name: str
+    file: str
+    sha256: str
+    size: int
+
+
+@dataclass(frozen=True)
+class RoutedTo:
+    """What a role's routing entry said: vendor, model and effort."""
+
+    vendor: str
+    model: str
+    effort: str
+
+
+@dataclass(frozen=True)
+class Sent:
+    """What Treadle sent with one call. Hashes are None when nothing was sent (a command has no instruction, no routing entry)."""
+
+    instruction_sha256: str | None = None
+    references: tuple[SentReference, ...] = ()
+    routing_entry_sha256: str | None = None
+    routed_to: RoutedTo | None = None
+
+
+@dataclass(frozen=True)
+class RunFacts:
+    """What the shell gathered for one call made, in call order, the ending call included. `place_from` is a word of the
+    outcome's shape (`fixture`, `repository`, `outcome` or `previous_run`) and `place_made_from` the commit the place was
+    made from; both are the shell's, as whether a place continued the previous run is its state. `verdict`, `refusal`
+    and `stdout_equal` are the call's `Event` fields, as handed to `next_action`. The core does not recompute what was sent."""
+
+    run_id: str
+    sent: Sent
+    place_from: str
+    place_made_from: str
+    verdict: shuttle.PickVerdict | None = None
+    refusal: place.Refusal | pick_reach.Refusal | pick_routing.Refusal | pick_inventory.Refusal | None = None
+    stdout_equal: bool | None = None
+
+
+@dataclass(frozen=True)
+class OutcomeRefusal:
+    """The facts handed to `assemble_outcome` do not fit together. `kind` is one of the `OUTCOME_*` words and `message` says what."""
+
+    kind: str
+    message: str
+
+
+OUTCOME_NO_RUNS = "no_runs"
+OUTCOME_RUN_COUNT = "run_count_differs"
+OUTCOME_RUN_IDS = "run_ids_differ"
+OUTCOME_POSITION = "position_past_the_calls"
+OUTCOME_RUN_NOT_ACCEPTED = "run_not_accepted"
+OUTCOME_ENDING = "ending_does_not_fit"
+OUTCOME_EJECTED_BECAUSE = "ejected_because_differs"
+OUTCOME_STOPPED_AT = "stopped_at_differs"
+OUTCOME_CHECKS = "checks_differ"
+OUTCOME_CHECK_MET = "check_met_without_exit_zero"
+
+
+def _unfit(kind: str, message: str) -> OutcomeRefusal:
+    return OutcomeRefusal(kind, message)
+
+
+def _kept_file(facts: RunFacts, name: str) -> dict | None:
+    """The file of the call's records folder with this name, shown to be the record's, as the outcome writes it; else None."""
+    if facts.verdict is None:
+        return None
+    for kept in facts.verdict.verified:
+        if kept.where == shuttle.RECORDS and kept.name == name:
+            return {"path": f"{facts.run_id}/{shuttle.RECORDS}/{kept.name}", "sha256": kept.sha256}
+    return None
+
+
+def _refusal_text(facts: RunFacts) -> str | None:
+    """`<kind>: <message>` of what refused or ended the call: the event's refusal, else the verdict's own."""
+    if facts.refusal is not None:
+        return f"{_refusal_kind(facts.refusal)}: {facts.refusal.message}"
+    verdict = facts.verdict
+    if verdict is not None and verdict.decision in (shuttle.REFUSED, shuttle.STOPPED, shuttle.RECORD_REFUSED):
+        return f"{verdict.kind}: {verdict.message}"
+    return None
+
+
+def _reason_text(facts: RunFacts, result: shuttle.Result | None) -> str | None:
+    """The refusal first, then `; ` and the result's own text when it adds to the refusal's; the refusal is what ended the pick.
+    The text this module composes is cut to `REASON_TEXT_CAP`; the result's own text alone is as Shuttle gave it."""
+    own = result.reason_text if result is not None else None
+    refusal = _refusal_text(facts)
+    if refusal is None:
+        return own
+    composed = f"{refusal}; {own}" if own and own not in refusal else refusal
+    return composed[:REASON_TEXT_CAP]
+
+
+def _observed(index: int, facts: RunFacts, previous_after: str | None) -> dict:
+    result = facts.verdict.result if facts.verdict is not None else None
+    seen = result if result is not None else shuttle.Result(ending=NO_RECORD_ENDING)
+    known = result is not None
+    continues = None if index == 0 or previous_after is None or seen.commit_before is None else seen.commit_before == previous_after
+    sent_hashes = {reference.name: reference.sha256 for reference in facts.sent.references}
+    return {
+        "place": facts.run_id,
+        "place_from": facts.place_from,
+        "place_made_from": facts.place_made_from,
+        "ending": seen.ending,
+        "reason": seen.reason,
+        "reason_text": _reason_text(facts, result),
+        "exit_code": seen.exit_code,
+        "commit_before": seen.commit_before,
+        "commit_after": seen.commit_after,
+        "continues_previous_run": continues,
+        "reference_hashes_match": pick_routing.reference_hashes_match(sent_hashes, seen.reference_hashes) if known else None,
+        "files_added": seen.files_added,
+        "files_changed": seen.files_changed,
+        "files_deleted": seen.files_deleted,
+        "record": _kept_file(facts, shuttle.record_name(facts.run_id)) if known else None,
+        "statement_file": _kept_file(facts, shuttle.kept_name(facts.run_id, "statement")) if known else None,
+        "standard_output": _kept_file(facts, shuttle.kept_name(facts.run_id, "standard output")) if known else None,
+        "standard_error": _kept_file(facts, shuttle.kept_name(facts.run_id, "standard error")) if known else None,
+        "statement_state": seen.statement_state,
+    }
+
+
+def _sent(sent: Sent) -> dict:
+    return {
+        "instruction_sha256": sent.instruction_sha256,
+        "references": [{"name": ref.name, "file": ref.file, "sha256": ref.sha256, "size": ref.size} for ref in sent.references],
+        "routing_entry_sha256": sent.routing_entry_sha256,
+        "routed_to": None if sent.routed_to is None else {"vendor": sent.routed_to.vendor, "model": sent.routed_to.model, "effort": sent.routed_to.effort},
+    }
+
+
+def _fact_reading(entry: dict, facts: RunFacts) -> dict:
+    expect = entry["expect"]
+    result = facts.verdict.result if facts.verdict is not None else None
+    expected = EXPECTED_EXIT.format(expect["exit_code"]) + (EXPECTED_OUTPUT_ADDED if expect["stdout"] is not None else "")
+    met = result is not None and shuttle.ended_normally(result) and result.exit_code == expect["exit_code"]
+    if met and expect["stdout"] is not None:
+        met = facts.stdout_equal is True
+    return {"expected": expected, "met": met}
+
+
+def _identity(phase: str, kind: str, entry: dict | None) -> tuple[str, str, str | None]:
+    """The run's `name`, `by` and `role`."""
+    if phase == JUDGE:
+        return JUDGE_NAME, ROLE, pick_routing.JUDGE_ROLE
+    return entry["name"], kind, entry["role"] if kind == ROLE else None
+
+
+def _check_entry(item: dict, attempt: AttemptFacts, name: str, run_id: str, exit_code: int | None, met: bool) -> dict:
+    return {"name": name, "from_item": item["id"], "from_item_sha256": attempt.item_sha256, "request_id": run_id, "exit_code": exit_code, "met": met}
+
+
+def _refuse_checks(item: dict, progress: Progress, runs: tuple[RunFacts, ...], last_phase: str) -> OutcomeRefusal | None:
+    """The checks reached must be the item's first checks, each with the run of its place, and met only on exit 0."""
+    offset = len(item["starting_facts"]) + len(item["steps"])
+    reached = {FACT: 0, STEP: 0, CHECK: len(runs) - 1 - offset, JUDGE: len(item["checks"])}[last_phase]
+    if len(progress.checks) != reached:
+        return _unfit(OUTCOME_CHECKS, f"{len(progress.checks)} checks were reached; the calls made say {reached}")
+    for number, check in enumerate(progress.checks):
+        if check.name != item["checks"][number]["name"] or check.request_id != runs[offset + number].run_id:
+            return _unfit(OUTCOME_CHECKS, f"the check {check.name} at {number} is not the item's check of that place, or its run is not that call's")
+        if check.met and check.exit_code != 0:
+            return _unfit(OUTCOME_CHECK_MET, f"the check {check.name} is met with exit code {check.exit_code!r}; only exit code 0 meets a check")
+    return None
+
+
+def _refuse_ending(end: End, last: RunFacts, last_phase: str) -> OutcomeRefusal | None:
+    if end.ending not in ENDINGS:
+        return _unfit(OUTCOME_ENDING, f"the ending {end.ending!r} is not one of the outcome's")
+    judged = end.ending in JUDGE_ENDINGS
+    if judged != (end.judge is not None) or (judged and (last_phase != JUDGE or end.judge.ending != end.ending)):
+        return _unfit(OUTCOME_ENDING, f"the ending {end.ending} does not fit the judge's reading, or a call that is not the judge's")
+    if (end.ending == FACT_ONLY_ENDING and last_phase != FACT) or (end.ending == STEP_ONLY_ENDING and last_phase != STEP):
+        return _unfit(OUTCOME_ENDING, f"the ending {end.ending} does not fit a {last_phase} call")
+    if (end.ending == pick_judge.EJECTED) != bool(end.ejected_because):
+        return _unfit(OUTCOME_EJECTED_BECAUSE, "ejected_because is set exactly when the ending is ejected")
+    if end.stopped_at != (None if judged else last.run_id):
+        return _unfit(OUTCOME_STOPPED_AT, f"stopped_at is the last run's id ({last.run_id}) unless the judge ended the pick, and then None; it is {end.stopped_at!r}")
+    return None
+
+
+def _refuse_runs(item: dict, progress: Progress, runs: tuple[RunFacts, ...]) -> OutcomeRefusal | None:
+    if not runs:
+        return _unfit(OUTCOME_NO_RUNS, "an outcome has at least one run")
+    if len(runs) != progress.position + 1:
+        return _unfit(OUTCOME_RUN_COUNT, f"{len(runs)} runs were handed in, the progress says the ending call is number {progress.position + 1}")
+    for number, facts in enumerate(runs, pick_ids.FIRST_ORDINAL):
+        if facts.run_id != pick_ids.make_run_id(progress.pick_id, number):
+            return _unfit(OUTCOME_RUN_IDS, f"the run {number} has the id {facts.run_id!r}, not the pick's id for it")
+    for facts in runs[:-1]:
+        if facts.verdict is None or facts.verdict.decision != shuttle.ACCEPTED or facts.verdict.result is None:
+            return _unfit(OUTCOME_RUN_NOT_ACCEPTED, f"the run {facts.run_id} was not accepted, yet the pick went on")
+    return None
+
+
+def _judge_block(end: End, last: RunFacts, last_phase: str) -> dict | None:
+    if last_phase != JUDGE:
+        return None
+    reading = end.judge
+    if reading is None:  # the judge was issued and ended early, or was refused
+        return {"request_id": last.run_id, "verdict": pick_judge.NONE, "verdict_line": "", "reasons": []}
+    return {"request_id": last.run_id, "verdict": reading.verdict, "verdict_line": reading.verdict_line, "reasons": list(reading.reasons)}
+
+
+def assemble_outcome(
+    item: dict, attempt: AttemptFacts, progress: Progress, end: End, runs: tuple[RunFacts, ...], started: str, ended: str
+) -> dict | OutcomeRefusal:
+    """The outcome document (a dict of the shape `outcome/1`) of a pick that ended, or the `OutcomeRefusal` that says why the
+    facts do not fit. A value, built from its arguments alone: no file, clock or process.
+
+    `item` is the item (version 1), `progress` the one handed back with the ending call's `Run`, `end` what `next_action`
+    gave, `runs` the facts of every call made in call order, the ending call's last. `started` and `ended` are text in the shape's
+    form; the core does not compare them: they are two readings of the clock taken by different callers. The shape checks their form.
+    `finish_pick` samples its own time for the ended line of the ledger, so `ended` here and that line differ slightly; accepted.
+
+    What this decides, on top of what the shape says: the ending against `ejected_because` and `stopped_at`; the run count and
+    run ids against `progress`; a reading on every fact and check and none on a step or the judge; a check met only on exit code
+    0; the role null when a call is a command. The size of the whole document is not measured; the ledger refuses an oversized
+    one at the write. `claimed` and the judge's reasons are never cut, so one text over `ledger.MAX_TEXT_CHARS` turns a judged
+    pass into a refusal at that write.
+
+    A check that ends the pick early is not in `progress.checks`; it is taken from the last run, with `met` false and the exit
+    code observed, or None. `linked_item` is None on every ending here. A path in `observed` is `<run id>/records/<name>`,
+    found by the kept file's name in the verified files, never taken from the absolute paths of the result."""
+    refusal = _refuse_runs(item, progress, runs)
+    if refusal is not None:
+        return refusal
+    try:
+        last_phase = _call_at(item, progress.position)[0]
+    except ValueError as error:
+        return _unfit(OUTCOME_POSITION, str(error))
+    last = runs[-1]
+    refusal = _refuse_ending(end, last, last_phase) or _refuse_checks(item, progress, runs, last_phase)
+    if refusal is not None:
+        return refusal
+    offset = len(item["starting_facts"]) + len(item["steps"])
+    entries, checks = [], [_check_entry(item, attempt, check.name, check.request_id, check.exit_code, check.met) for check in progress.checks]
+    for index, facts in enumerate(runs):
+        phase, kind, entry = _call_at(item, index)
+        name, by, role = _identity(phase, kind, entry)
+        result = facts.verdict.result if facts.verdict is not None else None
+        reading = None
+        if phase == FACT:
+            reading = _fact_reading(entry, facts)
+        elif phase == CHECK:
+            reached = index - offset < len(progress.checks)  # a check not reached is the one that ended the pick: not met
+            reading = {"expected": EXPECTED_CHECK, "met": reached and progress.checks[index - offset].met}
+            if not reached:
+                checks.append(_check_entry(item, attempt, name, facts.run_id, result.exit_code if result is not None else None, False))
+        previous = runs[index - 1].verdict.result.commit_after if index > 0 else None
+        entries.append(
+            {
+                "name": name,
+                "phase": phase,
+                "by": by,
+                "role": role,
+                "request_id": facts.run_id,
+                "sent": _sent(facts.sent),
+                "observed": _observed(index, facts, previous),
+                "claimed": result.statement if result is not None else None,
+                "reading": reading,
+            }
+        )
+    return {
+        "schema": OUTCOME_SCHEMA,
+        "item_id": item["id"],
+        "item_sha256": attempt.item_sha256,
+        "ending": end.ending,
+        "ejected_because": end.ejected_because,
+        "stopped_at": end.stopped_at,
+        "attempt": {
+            "started": started,
+            "ended": ended,
+            "treadle_commit": attempt.treadle_commit,
+            "shuttle_commit": attempt.shuttle_commit,
+            shuttle.OUTCOME_ACCEPTED_VERSION_KEY: shuttle.ACCEPTED_RECORD_VERSION,
+            "routing_sha256": attempt.routing_sha256,
+        },
+        "runs": entries,
+        "checks": checks,
+        "judge": _judge_block(end, last, last_phase),
+        "linked_item": None,
+    }

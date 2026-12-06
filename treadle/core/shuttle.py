@@ -35,6 +35,9 @@ from treadle.core import ledger, state_folder
 
 ACCEPTED_RECORD_VERSION = 13
 ACCEPTED_INPUT_VERSION = 2
+# The key of an outcome document that names the record version this module reads (its value is
+# ACCEPTED_RECORD_VERSION); the other modules write it by this name.
+OUTCOME_ACCEPTED_VERSION_KEY = "record_version_accepted"
 
 # The longest Treadle waits for one call to Shuttle, from start to return, is the call's own time
 # limit plus this margin for Shuttle's start and stop. The run's limit itself is Shuttle's to
@@ -329,6 +332,12 @@ def document_text(document: dict) -> str:
 def record_name(request_id: str) -> str:
     """The file name Shuttle gives the outcome record of a request."""
     return f"{request_id}.outcome.json"
+
+
+def kept_name(request_id: str, role: str) -> str:
+    """The name of a kept file of a call in its records folder, by the role the record gives it: `standard output`,
+    `standard error` or `statement`."""
+    return f"{request_id}.{role.replace(' ', '-')}.kept"
 
 
 def cap_seconds(time_limit_seconds: float, given: float | None = None) -> float:
@@ -771,12 +780,12 @@ def judge_pick_record(data: bytes, record_path: str, sent: Call) -> Plan:
     wanted = []
     for want in plan.wanted:
         if want.role != "statement":
-            wanted.append(_named(want, sent, f"{sent.request_id}.{want.role.replace(' ', '-')}.kept"))
+            wanted.append(_named(want, sent, kept_name(sent.request_id, want.role)))
     if location is not None:
         if plan.result.statement_sha256 is None:
             raise RecordRefused(MALFORMED, "the record names a kept statement but gives no hash for it")
         statement = Wanted("statement", location, plan.result.statement_sha256, limit=STATEMENT_CAP, parse=plan.result.statement_state == "right_shape")
-        wanted.append(_named(statement, sent, f"{sent.request_id}.statement.kept"))
+        wanted.append(_named(statement, sent, kept_name(sent.request_id, "statement")))
     elif plan.result.statement_state == "right_shape":
         raise RecordRefused(MALFORMED, "the record has a statement of the right shape but no kept file")
     return Plan(plan.result, tuple(wanted))
