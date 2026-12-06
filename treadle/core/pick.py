@@ -34,7 +34,7 @@ Rows of the event, first match wins (the pick's exit is 1 for every end but the 
 14. fact met, or step exit zero: go on
 15. judge: `pick_judge.read_judge` gives the ending and the exit
 
-The standard output answer is read for a fact that ended normally and nowhere else. A value that fits no
+The standard output answer is read for a fact that ended normally and nowhere else; a fact that expects output and comes with no answer is the caller's mistake. A value that fits no
 row (an unknown decision, an accepted verdict with no result, a position past the item's calls, an event for
 another call than the next one) is the caller's mistake and raises `ValueError`.
 """
@@ -229,7 +229,11 @@ def next_action(item: dict, progress: Progress, event: Event | None) -> Run | En
         return End(reading.ending, reading.pick_exit, None, reading.ejected_because, reading)
     checks = progress.checks
     if phase == FACT:
-        if result.exit_code != entry["expect"]["exit_code"] or event.stdout_equal is False:
+        if result.exit_code != entry["expect"]["exit_code"]:
+            return _end(pick_inventory.FACTS_NOT_MET, run_id)
+        if entry["expect"]["stdout"] is not None and event.stdout_equal is None:
+            raise ValueError("a fact that expects standard output needs the comparison's answer")
+        if event.stdout_equal is False:
             return _end(pick_inventory.FACTS_NOT_MET, run_id)
     elif phase == STEP:
         if result.exit_code != 0:

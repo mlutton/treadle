@@ -235,10 +235,14 @@ class Rows10To14TheCallsContent(unittest.TestCase):
         action = pick.next_action(ITEM, at(FACT_AT), after(FACT_AT, 0, stdout_equal=False))
         self.assertTrue(ends(action, "facts_not_met", 1, run_id(1)))
 
-    def test_pick_transitions_row11_an_answer_of_true_or_none_goes_on(self):
-        for answer in (True, None):
-            with self.subTest(answer=answer):
-                self.assertIsInstance(pick.next_action(ITEM, at(FACT_AT), after(FACT_AT, 0, stdout_equal=answer)), pick.Run)
+    def test_pick_transitions_row11_an_answer_of_true_goes_on(self):
+        self.assertIsInstance(pick.next_action(ITEM, at(FACT_AT), after(FACT_AT, 0, stdout_equal=True)), pick.Run)
+
+    def test_pick_transitions_row11_no_answer_goes_on_only_when_no_output_is_expected(self):
+        item = {**ITEM, "starting_facts": [{**ITEM["starting_facts"][0], "expect": {"exit_code": 0, "stdout": None}}]}
+        self.assertIsInstance(pick.next_action(item, at(FACT_AT), after(FACT_AT, 0)), pick.Run)
+        with self.assertRaises(ValueError):
+            pick.next_action(ITEM, at(FACT_AT), after(FACT_AT, 0))
 
     def test_pick_transitions_a_fact_that_hit_the_time_limit_with_a_false_stdout_answer_ends_stopped(self):
         action = pick.next_action(ITEM, at(FACT_AT), event(FACT_AT, accepted(result(None, "time_limit")), stdout_equal=False))
