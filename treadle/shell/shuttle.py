@@ -19,6 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from treadle.core import pick_inventory as inventory
 from treadle.core import shuttle as core
 from treadle.core.shuttle import Call, Reading, RecordRefused, Reference, Result, Unreadable
 from treadle.core.state_folder import Refusal
@@ -95,10 +96,17 @@ def read_record_file(folder: Folder, name: str, limit: int) -> bytes | Unreadabl
     return reading if isinstance(reading, Unreadable) else reading.kept
 
 
-def _read_child(folder: Folder, name: str, keep: int | None, limit: int | None) -> Reading | Unreadable:
+def _read_child(folder: Folder, name: str, keep: int | None, limit: int | None, observe=None) -> Reading | Unreadable:
+    """Read one file of an open folder into a `Reading`; `observe`, if given, sees each block first."""
     reading = Reading(keep, limit)
+
+    def take(block: bytes) -> bool:
+        if observe is not None:
+            observe(block)
+        return reading.add(block)
+
     try:
-        folder.read_regular(name, reading.add)
+        folder.read_regular(name, take)
     except StateFolderError as error:
         code = error.refusal.code
         return Unreadable({"absent": core.ABSENT, "linked": core.LINKED, "not_regular": core.NOT_A_PLAIN_FILE}.get(code, code))
@@ -137,16 +145,28 @@ def _wait(document: Path, shuttle: Path, cap: float, grace_seconds: float) -> tu
 
 
 def run_pick_call(
-    call: Call, shuttle: Path, records: Folder, documents: Folder, cap_seconds: float | None = None, grace_seconds: float = core.STOP_GRACE_SECONDS
+    call: Call,
+    shuttle: Path,
+    records: Folder,
+    documents: Folder,
+    cap_seconds: float | None = None,
+    grace_seconds: float = core.STOP_GRACE_SECONDS,
+    expected_stdout: str | None = None,
 ) -> core.PickVerdict:
     """Guard one call to Shuttle for a pick: write its request, run it, and read what it left, deciding as the core does.
 
     `records` and `documents` are open, pre-made folders (`state_folder.Folder`); the call's records folder must be `records`.
     The request is made exclusively and every file is read from its folder by name, without following a link. A call
     refused before launch, a Shuttle that left no record and a record the core refuses come back as verdicts
-    (`core.PickVerdict`), never raised; a call that cannot be made at all (`ValueError` from the core) is the caller's mistake and is raised."""
+    (`core.PickVerdict`), never raised; a call that cannot be made at all (`ValueError` from the core) is the caller's mistake and is raised.
+
+    `expected_stdout` is a starting fact's expected standard output (None: nothing is compared). The verdict carries the
+    files shown to be right (`verified`: the request document read back as the bytes written, and what `read_pick_record`
+    shows) and, for an expectation, the facts of the stdout comparison (`stdout`)."""
+    expected = inventory.expected_stdout_bytes(expected_stdout)
     cap = core.cap_seconds(call.time_limit_seconds, cap_seconds)
     document = core.build_document(call)
+    written = core.document_text(document).encode("utf-8")
     if call.statement_shape is not None:
         core.shape_hash(call.statement_shape)  # a shape that cannot be hashed is the caller's mistake, found before Shuttle runs
     request_name, outcome_name = f"{call.request_id}.json", core.record_name(call.request_id)
@@ -159,7 +179,7 @@ def run_pick_call(
     if refused:
         return refused
     try:
-        request = create_request(documents, request_name, core.document_text(document).encode("utf-8"))
+        request = create_request(documents, request_name, written)
     except FileExistsError:
         return core.local_failure(core.REQUEST_OCCUPIED, "the request document is already there; a request id is used once")
     except StateFolderError as error:
@@ -168,29 +188,57 @@ def run_pick_call(
         capped, stderr = _wait(request, shuttle, cap, grace_seconds)
     except OSError as error:
         return core.local_failure(core.PROCESS_NOT_STARTED, f"Shuttle could not be started: {type(error).__name__}")
-    return read_pick_record(call, records, capped, cap, stderr)
+    verdict = read_pick_record(call, records, capped, cap, stderr, expected)
+    there = inventory.request_document_kept(request_name, written, read_record_file(documents, request_name, core.RECORD_CAP))
+    return core.with_evidence(verdict, (*([there] if there else []), *verdict.verified), verdict.stdout)
 
 
-def read_pick_record(call: Call, records: Folder, capped: bool, cap: float, standard_error: str) -> core.PickVerdict:
-    """The verdict on what a call left in its records folder (which may be nothing)."""
+def read_pick_record(call: Call, records: Folder, capped: bool, cap: float, standard_error: str, expected: bytes | None = None) -> core.PickVerdict:
+    """The verdict on what a call left in its records folder (which may be nothing).
+
+    The verdict also lists the files that were shown to be right, whether or not the call was refused: Shuttle's copy
+    of the request (when it names this call), the outcome record (when the guard judged it) and each kept file whose
+    hash is the record's. With `expected` (the standard output a starting fact asks for), the kept standard output is
+    also compared with it as it is read, block by block, and the facts go on the verdict (`StdoutFacts`)."""
     name = core.record_name(call.request_id)
+    request_copy_name = f"{call.request_id}.request.json"
     data = read_record_file(records, name, core.RECORD_CAP)
+    copy = read_record_file(records, request_copy_name, core.RECORD_CAP)
+    shown = [kept for kept in (inventory.request_record_kept(request_copy_name, copy, call),) if kept]
     if isinstance(data, Unreadable):
         if data.problem == core.ABSENT:
-            return core.no_record_verdict(core.no_record(False, capped, cap, standard_error), capped)
-        kind = core.RECORD_TOO_LARGE if data.problem == core.TOO_LARGE else core.RECORD_MISSING
-        return core.refused_verdict(RecordRefused(kind, f"the record {data.reason}"))
+            verdict = core.no_record_verdict(core.no_record(False, capped, cap, standard_error), capped)
+        else:
+            kind = core.RECORD_TOO_LARGE if data.problem == core.TOO_LARGE else core.RECORD_MISSING
+            verdict = core.refused_verdict(RecordRefused(kind, f"the record {data.reason}"))
+        return core.with_evidence(verdict, shown, None)
     record_path = f"{str(call.records).rstrip('/')}/{name}"
+    seen = [0, True]  # the shell's running figures for the core's block comparison: offset, matches so far
+    readings: dict = {}
+    plan = None
+
+    def observe(block: bytes) -> None:
+        seen[0], seen[1] = inventory.compare_stdout_block(expected, seen[0], seen[1], block)
+
     try:
-        copy = read_record_file(records, f"{call.request_id}.request.json", core.RECORD_CAP)
         plan = core.judge_pick_record(data, record_path, call)
+        shown.insert(0, inventory.outcome_record_kept(name, data))
         refusal = core.check_request_record(copy, call) if isinstance(copy, bytes) else core.request_record_unreadable(copy)
         if refusal:
             raise refusal
-        readings = {want.role: _read_child(records, want.name, want.keep, want.limit) for want in plan.wanted}
-        return core.accepted_verdict(core.finish_pick(plan, readings, call, capped))
+        for want in plan.wanted:
+            watch = observe if expected is not None and want.role == "standard output" else None
+            readings[want.role] = _read_child(records, want.name, want.keep, want.limit, watch)
+        verdict = core.accepted_verdict(core.finish_pick(plan, readings, call, capped))
     except RecordRefused as refusal:
-        return core.refused_verdict(refusal)
+        verdict = core.refused_verdict(refusal)
+    if plan is not None:
+        shown.extend(inventory.kept_files_kept(plan.wanted, readings))
+    stdout = None
+    if plan is not None and expected is not None:
+        want = next((w for w in plan.wanted if w.role == "standard output"), None)
+        stdout = inventory.stdout_facts(want, readings.get("standard output"), seen[0], seen[1])
+    return core.with_evidence(verdict, shown, stdout)
 
 
 def _record_bytes(record: Path) -> bytes:

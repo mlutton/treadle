@@ -28,6 +28,7 @@ the shape this module reads, and a kept file whose hash is not the record's are 
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from treadle.core import ledger, state_folder
@@ -148,6 +149,7 @@ class Result:
     statement_shape_hash: str | None = None  # of the shape Shuttle was given
     standard_output_path: str | None = None
     standard_output_sha256: str | None = None
+    standard_output_state: str | None = None  # the record's state for the kept standard output: value, none, cannot tell or not built
     standard_error_path: str | None = None
     standard_error_sha256: str | None = None
     statement: dict | None = None  # parsed from the kept copy, only after its hash matched the record
@@ -445,6 +447,7 @@ def judge_record(data: bytes, record_path: str | None = None, sent: Call | None 
     if sent is not None:
         _refuse_other_shape(result, sent)
     result.standard_output_path, result.standard_output_sha256 = _kept(execution, "standard_output_kept", "execution")
+    result.standard_output_state = execution["standard_output_kept"]["state"]  # `_kept` has shown the pair is well formed
     result.standard_error_path, result.standard_error_sha256 = _kept(execution, "standard_error_kept", "execution")
     wanted = []
     for role, path, sha in (
@@ -536,10 +539,36 @@ PICK_ROWS = (
 )  # fmt: skip
 
 
+# Where a verified file of a call is: in the documents folder (the request document) or in the records folder.
+DOCUMENTS, RECORDS = "documents", "records"
+
+
+@dataclass(frozen=True)
+class Kept:
+    """One file of a call shown to be the one it should be: in which folder, its name there and its sha256."""
+
+    where: str  # DOCUMENTS or RECORDS
+    name: str
+    sha256: str
+
+
+@dataclass(frozen=True)
+class StdoutFacts:
+    """What the shell saw reading a call's kept standard output, once its hash was shown to be the record's:
+    how many bytes there were, and whether every block was the expected bytes at its place."""
+
+    length: int
+    matches: bool
+
+
 @dataclass(frozen=True)
 class PickVerdict:
     """What the guard says of one call: the decision, the pick's exit (None: the pick goes on), what the
-    caller writes in the ledger, the kind and a line saying why, and the guarded result when there is one."""
+    caller writes in the ledger, the kind and a line saying why, and the guarded result when there is one.
+
+    `verified` lists the files of the call that were shown to be what they should be, whatever the decision
+    (a refused call keeps the files that did verify); `stdout` is set only for a call read with an expected
+    standard output, and only when the kept file was shown to be the record's."""
 
     decision: str
     exit_code: int | None
@@ -547,6 +576,15 @@ class PickVerdict:
     kind: str | None = None
     message: str = ""
     result: Result | None = None
+    verified: tuple[Kept, ...] = ()
+    stdout: StdoutFacts | None = None
+
+
+def with_evidence(verdict: PickVerdict, verified: Sequence[Kept], stdout: StdoutFacts | None) -> PickVerdict:
+    """The same verdict, carrying the files shown to be right and the standard output facts."""
+    return PickVerdict(
+        verdict.decision, verdict.exit_code, verdict.ledger_write, verdict.kind, verdict.message, verdict.result, tuple(verified), stdout
+    )
 
 
 def local_failure(kind: str, message: str) -> PickVerdict:
@@ -702,6 +740,27 @@ def _named(want: Wanted, sent: Call, expected: str) -> Wanted:
     if isinstance(name, RecordRefused):
         raise name
     return Wanted(want.role, want.path, want.sha256, want.keep, want.limit, name, want.parse)
+
+
+def evidence_is_verified(want: Wanted, reading: "Reading | Unreadable") -> bool:
+    """Whether one kept file was read as a plain file, within its limit, and has the hash the record gives."""
+    return _evidence_refusal(want, reading) is None
+
+
+def request_record_verified(data: bytes, sent: Call) -> bool:
+    """Whether Shuttle's copy of the request is one of this call's: a request record of the accepted version whose
+    header names this request id, kind, thread and round, and whose input names the statement copy the call asked for."""
+    try:
+        record = _json(data, "request record")
+    except RecordRefused:
+        return False
+    header = record.get("header") if isinstance(record, dict) else None
+    if not isinstance(header, dict) or header.get("record_type") != "request":
+        return False
+    version = header.get("record_version")
+    if type(version) is not int or version != ACCEPTED_RECORD_VERSION:
+        return False
+    return _identity_refusal(header, sent) is None and check_request_record(data, sent) is None
 
 
 def _evidence_refusal(want: Wanted, reading: "Reading | Unreadable") -> RecordRefused | None:
