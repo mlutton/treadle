@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -169,6 +170,12 @@ class Facts(Tree):
         self.assertIn("the home folder", names)
         self.assertIn("the runtime folder", names)
         self.assertTrue(all(path.startswith("/") for _, path in facts.barred))
+
+
+class AccountFolders(Tree):
+    def test_an_account_that_cannot_be_found_refuses_everything(self):
+        with mock.patch.object(shell.pwd, "getpwuid", side_effect=KeyError("no account")):
+            self.refused(self.plan(), "facts_missing")
 
 
 class Recheck(Tree):

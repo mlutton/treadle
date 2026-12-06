@@ -70,7 +70,10 @@ def _walk(declared: str, base: int) -> tuple[core.Walk, int | None]:
     components: list[core.Component] = []
     if parts is None:
         return core.Walk(declared, ()), None
-    held = _open_folder(".", base)
+    try:
+        held = _open_folder(".", base)
+    except OSError:
+        return core.Walk(declared, (core.Component(".", core.UNREADABLE),)), None
     for part in parts:
         try:
             found = _look(part, held)
@@ -137,8 +140,11 @@ def reach_path_facts(item_root: str, declarations: tuple[str, ...] | list[str], 
     A declared path that leaves the item root is given an empty walk (the core refuses it before
     it reads one). The script is looked for only when a name is given and the first walk reached its
     folder."""
+    try:
+        barred = _barred()
+    except (KeyError, OSError):  # the account's folders cannot be found, so nothing can be judged
+        return core.PathFacts(None, (), None, core.BOX_OWN)
     opened = _open_root(item_root)
-    barred = _barred()
     if opened is None:
         return core.PathFacts(None, (), None, barred)
     base, root = opened
