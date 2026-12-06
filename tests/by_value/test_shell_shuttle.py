@@ -466,12 +466,25 @@ class PickCall(TempCase):
 
     def test_pick_call_record_request_record_naming_another_statement_copy(self):
         self.put()
-        copy = {"header": {"request_id": "slugify-r04"}, "input": json.dumps({"statement_location": "/elsewhere/statement.json"})}
+        copy = {"header": self.request_header(), "input": json.dumps({"statement_location": "/elsewhere/statement.json"})}
         (self.root / "records/slugify-r04.request.json").write_text(json.dumps(copy))
         self.assertRefused(self.read(self.role_call()), core.REQUEST_RECORD_DIFFERS)
         copy["input"] = json.dumps({"statement_location": str(self.root / "documents/statement.json")})
         (self.root / "records/slugify-r04.request.json").write_text(json.dumps(copy))
         self.assertEqual(self.read(self.role_call()).decision, core.ACCEPTED)
+
+    def request_header(self, **change) -> dict:
+        header = {"record_type": "request", "record_version": 13, "request_id": "slugify-r04", "kind": "statement_in_closing_call", "thread": "slugify", "round": 1}
+        header.update(change)
+        return header
+
+    def test_pick_call_record_request_copy_whose_header_names_another_identity_or_version_is_refused(self):
+        self.put()
+        copy = self.root / "records/slugify-r04.request.json"
+        document = json.dumps({"statement_location": str(self.root / "documents/statement.json")})
+        for change in ({"request_id": "slugify-r05"}, {"kind": "plain"}, {"thread": "other"}, {"round": 2}, {"record_version": 12}, {"record_version": "13"}, {"record_type": "outcome"}):
+            copy.write_text(json.dumps({"header": self.request_header(**change), "input": document}))
+            self.assertRefused(self.read(self.role_call()), core.REQUEST_RECORD_DIFFERS)
 
     def test_pick_call_record_request_copy_that_is_a_link_or_a_folder_is_refused(self):
         self.put()

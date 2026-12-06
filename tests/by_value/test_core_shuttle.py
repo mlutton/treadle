@@ -326,6 +326,20 @@ def a_call(**more) -> core.Call:
     return core.Call(**fields)
 
 
+def request_header(**change) -> dict:
+    """A request record's header that matches `a_call()`, with `change` applied."""
+    header = {"record_type": "request", "record_version": 13, "request_id": "item-r01", "kind": "plain", "thread": "item", "round": 1}
+    header.update(change)
+    return header
+
+
+def request_copy(document, header=None, raw: bool = False, **change) -> bytes:
+    """Shuttle's copy of a request as bytes: the header that matches `a_call()` (or `header`) with `change`, and the input
+    document written as JSON (or `document` as it is, with `raw`)."""
+    header = request_header(**change) if header is None else header
+    return json.dumps({"header": header, "input": document if raw else json.dumps(document)}).encode()
+
+
 class Requests(unittest.TestCase):
     def test_the_accepted_versions_are_stated(self):
         self.assertEqual(core.ACCEPTED_RECORD_VERSION, 13)
@@ -503,13 +517,52 @@ class PickGuardDecisions(unittest.TestCase):
 
     def test_pick_call_record_the_request_records_statement_copy_must_be_the_calls(self):
         call = a_call(statement_path="/docs/s.json")
-        text = lambda document: json.dumps({"header": {}, "input": json.dumps(document)}).encode()
+        text = lambda document: request_copy(document)
         self.assertIsNone(core.check_request_record(text({"statement_location": "/docs/s.json"}), call))
         self.assertEqual(core.check_request_record(text({"statement_location": "/x"}), call).kind, core.REQUEST_RECORD_DIFFERS)
         self.assertEqual(core.check_request_record(text({}), call).kind, core.REQUEST_RECORD_DIFFERS)
         self.assertIsNone(core.check_request_record(text({}), a_call()))
-        for bad in (b"[", json.dumps({"input": "["}).encode(), json.dumps({"input": 3}).encode()):
+        for bad in (b"[", request_copy("[", raw=True), request_copy(3, raw=True)):
             self.assertEqual(core.check_request_record(bad, call).kind, core.REQUEST_RECORD_DIFFERS)
+
+    def test_pick_call_record_the_request_records_header_may_name_only_this_call(self):
+        call = a_call()
+        self.assertIsNone(core.check_request_record(request_copy({}), call))
+        for change in ({"request_id": "other-r01"}, {"request_id": 7}, {"kind": "statement_in_notice"}, {"kind": None},
+                       {"thread": "other"}, {"round": 2}, {"round": True}, {"round": "1"}):
+            refused = core.check_request_record(request_copy({}, **change), call)
+            self.assertIsNotNone(refused, change)
+            self.assertEqual(refused.kind, core.REQUEST_RECORD_DIFFERS, change)
+        for missing in ("request_id", "kind", "thread", "round"):
+            header = request_header()
+            del header[missing]
+            self.assertEqual(core.check_request_record(request_copy({}, header=header), call).kind, core.REQUEST_RECORD_DIFFERS, missing)
+
+    def test_pick_call_record_the_request_records_header_version_must_be_the_accepted_int(self):
+        for version in (12, 14, "13", True, 13.0, None):
+            self.assertEqual(core.check_request_record(request_copy({}, record_version=version), a_call()).kind, core.REQUEST_RECORD_DIFFERS, version)
+
+    def test_pick_call_record_the_request_records_type_must_be_request(self):
+        for record_type in ("outcome", "", None, 3):
+            self.assertEqual(core.check_request_record(request_copy({}, record_type=record_type), a_call()).kind, core.REQUEST_RECORD_DIFFERS, record_type)
+
+    def test_pick_call_record_the_request_record_needs_a_header_that_is_an_object(self):
+        for header in (None, [], "request", 3):
+            data = json.dumps({"header": header, "input": "{}"}).encode()
+            self.assertEqual(core.check_request_record(data, a_call()).kind, core.REQUEST_RECORD_DIFFERS, header)
+        self.assertEqual(core.check_request_record(json.dumps({"input": "{}"}).encode(), a_call()).kind, core.REQUEST_RECORD_DIFFERS)
+        self.assertEqual(core.check_request_record(b"[]", a_call()).kind, core.REQUEST_RECORD_DIFFERS)
+
+    def test_pick_call_record_the_header_is_judged_before_the_statement_copy(self):
+        call = a_call(statement_path="/docs/s.json")
+        refused = core.check_request_record(request_copy({"statement_location": "/x"}, round=2), call)
+        self.assertEqual(refused.kind, core.REQUEST_RECORD_DIFFERS)
+        self.assertIn("round", str(refused))
+
+    def test_pick_call_record_a_request_copy_is_verified_exactly_when_it_is_not_refused(self):
+        call = a_call(statement_path="/docs/s.json")
+        for data in (request_copy({"statement_location": "/docs/s.json"}), request_copy({"statement_location": "/x"}), request_copy({}, round=2), b"["):
+            self.assertEqual(core.request_record_verified(data, call), core.check_request_record(data, call) is None)
 
 
 if __name__ == "__main__":
