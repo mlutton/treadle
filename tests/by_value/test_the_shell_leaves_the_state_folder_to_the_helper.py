@@ -132,8 +132,8 @@ MODULE_EXCEPTIONS = {
         "tempfile": "make_fixture_place makes the `place` command's scratch folder",
     },
     "treadle.shell.shuttle": {
-        "os": "read_kept and run call the disk; run passes the environment on; _stop signals Shuttle's process group",
-        "pathlib": "make_reference, read_record and run construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
+        "os": "read_kept calls the disk; _wait passes the environment on; _stop signals Shuttle's process group",
+        "pathlib": "make_reference and read_record construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
 }
 

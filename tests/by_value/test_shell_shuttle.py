@@ -556,12 +556,12 @@ class PickCall(TempCase):
         return lambda r: r["receipt"]["ending"]["ending"].update(value=word)
 
     def test_pick_call_record_shaped_call_with_another_ending_that_leaves_a_statement(self):
-        self.put(edit=self.ends("stopped_by_limit"))
+        self.put(edit=self.ends("time_limit"))
         self.assertRefused(self.read(self.role_call()), core.STATEMENT_ON_OTHER_ENDING)
 
     def test_pick_call_record_a_wrong_shape_statement_on_another_ending_is_left_too(self):
         def edit(record):
-            self.ends("stopped_by_limit")(record)
+            self.ends("time_limit")(record)
             executor = record["receipt"]["executor"]
             executor["statement_state"].update(value="wrong_shape")
         self.put(edit=edit)
@@ -588,18 +588,47 @@ class PickCall(TempCase):
     def test_pick_call_record_shaped_call_with_another_ending_and_no_statement_is_accepted(self):
         def edit(record):
             executor = record["receipt"]["executor"]
-            self.ends("stopped_by_limit")(record)
+            self.ends("time_limit")(record)
             for name in ("statement_shape_hash", "statement_state", "statement_location", "statement_hash"):
                 executor[name].update(state="none", value=None)
         self.put(edit=edit)
         verdict = self.read(self.role_call())
-        self.assertEqual((verdict.decision, verdict.exit_code, verdict.result.ending, verdict.result.statement), (core.ACCEPTED, None, "stopped_by_limit", None))
+        self.assertEqual((verdict.decision, verdict.exit_code, verdict.result.ending, verdict.result.statement), (core.ACCEPTED, None, "time_limit", None))
 
-    def test_pick_call_record_command_call_taking_a_right_shape_statement_without_a_hash(self):
+    def test_pick_call_record_malformed_statement_facts_are_refused(self):
+        def clear(executor, *names):
+            for name in names:
+                executor[name].update(state="none", value=None)
+
+        def bogus_state(record):
+            executor = record["receipt"]["executor"]
+            executor["statement_state"].update(value="bogus")
+            clear(executor, "statement_location", "statement_hash")
+
+        def file_without_state(record):
+            clear(record["receipt"]["executor"], "statement_state")
+
+        self.put(edit=bogus_state)
+        self.assertRefused(self.read(self.role_call()), core.MALFORMED)
+        self.put(edit=file_without_state)
+        self.assertRefused(self.read(self.role_call()), core.MALFORMED)
+
+    def test_pick_call_record_a_statement_for_a_call_that_sent_no_shape_is_refused(self):
+        self.put("plain-exit-3", edit=lambda r: r["receipt"]["executor"]["statement_state"].update(state="value", value="wrong_shape"))
+        self.assertRefused(self.read(a_call(self.root, request_id="plain-r01")), core.MALFORMED)
+
+    def test_pick_call_record_an_ending_that_is_not_shuttles_is_refused(self):
         def edit(record):
-            record["receipt"]["executor"]["statement_shape_hash"].update(state="none", value=None)
+            self.ends("weird")(record)
+            for name in ("statement_shape_hash", "statement_state", "statement_location", "statement_hash"):
+                record["receipt"]["executor"][name].update(state="none", value=None)
         self.put(edit=edit)
-        self.assertRefused(self.read(a_call(self.root, request_id="slugify-r04", argv=["/bin/x"], thread="slugify")), core.KIND_DIFFERS)
+        self.assertRefused(self.read(self.role_call()), core.MALFORMED)
+
+    def test_pick_call_start_a_shape_that_cannot_be_hashed_is_raised_before_shuttle_runs(self):
+        with self.assertRaises(ValueError):
+            self.start(self.role_call(statement_shape={"fields": ["\ud800"]}))
+        self.assertEqual(list((self.root / "documents").iterdir()), [])
 
     def test_pick_call_record_read_record_has_no_live_identity_check(self):
         record = self.put()

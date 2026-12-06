@@ -147,6 +147,8 @@ def run_pick_call(
     (`core.PickVerdict`), never raised; a call that cannot be made at all (`ValueError` from the core) is the caller's mistake and is raised."""
     cap = core.cap_seconds(call.time_limit_seconds, cap_seconds)
     document = core.build_document(call)
+    if call.statement_shape is not None:
+        core.shape_hash(call.statement_shape)  # a shape that cannot be hashed is the caller's mistake, found before Shuttle runs
     request_name, outcome_name = f"{call.request_id}.json", core.record_name(call.request_id)
     wrong = core.records_folder_is_the_calls(call, records.path)
     if wrong:

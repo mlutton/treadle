@@ -52,6 +52,10 @@ KIND_FOR_PURPOSE = {"command": "plain", "role": "statement_in_closing_call", "ju
 # The purposes whose kind expects a statement.
 STATEMENT_PURPOSES = ("role", "judge")
 
+# The ending words Shuttle's contract lists; a record with another is not one this module reads.
+ENDINGS = ("ended_by_itself", "time_limit", "memory_limit", "stopped_from_outside", "asked_for_a_human", "could_not_start", "execution_failed")
+STATEMENT_STATES = ("right_shape", "wrong_shape")
+
 # Shuttle's characters and length for a request id, and a first character that is a letter or digit.
 REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
@@ -670,6 +674,15 @@ def judge_pick_record(data: bytes, record_path: str, sent: Call) -> Plan:
         raise refusal
     executor = _group(record["receipt"], "executor")
     location = _pair(executor, "statement_location", (str,), "executor")
+    state = plan.result.statement_state
+    if plan.result.ending not in ENDINGS:
+        raise RecordRefused(MALFORMED, f"the record's ending {plan.result.ending!r} is not one of Shuttle's")
+    if state is not None and state not in STATEMENT_STATES:
+        raise RecordRefused(MALFORMED, f"the record's statement state {state!r} is not one of Shuttle's")
+    if state is None and location is not None:
+        raise RecordRefused(MALFORMED, "the record names a kept statement but says none was left")
+    if state is not None and sent.statement_shape is None:
+        raise RecordRefused(MALFORMED, "the record has a statement for a call that sent no statement shape")
     wanted = []
     for want in plan.wanted:
         if want.role != "statement":
