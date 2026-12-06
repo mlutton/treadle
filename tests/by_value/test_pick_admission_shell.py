@@ -218,20 +218,36 @@ class AdmissionTests(Base):
                 tracked.write_bytes(original)
                 self.assertIsInstance(self.admit(), shell.Admitted)
 
-    def test_pick_admission_ignored_code_in_a_package_is_dirty_and_ignored_files_elsewhere_are_not(self):
+    def test_pick_admission_ignored_files_a_checkout_cannot_load_are_fine_and_any_other_is_a_change(self):
         folder = self.fixture.shuttle
-        (folder / ".git/info/exclude").write_text("*.py\n*.pyc\n*.so\n.venv/\n")
+        (folder / ".git/info/exclude").write_text("*.py\n*.pyc\n*.so\n.venv/\nnotes.txt\n*.txt\njson/\n")
         (folder / ".venv/lib").mkdir(parents=True)
         (folder / ".venv/lib/tool.py").write_text("x = 1\n")
         (folder / "shuttle/__pycache__").mkdir()
         (folder / "shuttle/__pycache__/x.pyc").write_bytes(b"\0")
+        (folder / "notes.txt").write_text("n\n")
         self.assertIsInstance(self.admit(), shell.Admitted)
-        for name in ("shuttle/ghost.py", "shuttle/evil.so", "top.py"):
+        for name in ("shuttle/ghost.py", "shuttle/evil.so", "top.py", "json.pyc", "json/__init__.py", "é.py", "docs/x.txt"):
             with self.subTest(name=name):
-                (folder / name).write_bytes(b"x = 1\n")
+                target = folder / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"x = 1\n")
                 self.refused(self.admit(), "source_checkout_dirty")
-                (folder / name).unlink()
+                target.unlink()
+                if target.parent != folder and not any(target.parent.iterdir()):
+                    target.parent.rmdir()
         self.assertIsInstance(self.admit(), shell.Admitted)
+
+    def test_pick_admission_a_listing_git_could_not_give_is_unknown_and_refuses(self):
+        real = checkout_facts._git
+
+        def failing(folder, *args):
+            return None if args[:1] == ("ls-files",) else real(folder, *args)
+
+        with mock.patch.object(checkout_facts, "_git", failing):
+            facts = checkout_facts.git_root_facts(str(self.fixture.shuttle))
+        self.assertIsNone(facts.ignored)
+        self.assertTrue(facts.clean)
 
     def test_pick_admission_the_cabinet_is_apart_from_the_ledger_and_the_state_folder(self):
         cabinet = self.fixture.cabinet

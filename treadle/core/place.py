@@ -30,6 +30,10 @@ PLACES = "places"
 RUN_REFERENCE = "refs/treadle/run/"
 START_REFERENCE = "refs/treadle/start/"
 
+# Codes of the guard's two refusals, named here so a caller can tell them from a failure of git.
+HEAD_DIFFERS = "head_is_not_closing_commit"
+REFERENCE_REUSED = "run_id_reused"
+
 PLACE_ID = re.compile(r"[a-z0-9-]{1,80}")
 COMMIT = ledger.COMMIT
 
@@ -200,7 +204,7 @@ def check_head(head: str | None, closing: str) -> Refusal | None:
     if head != closing:
         return refuse(
             MISMATCH,
-            "head_is_not_closing_commit",
+            HEAD_DIFFERS,
             f"the head is {head!r}, not the closing commit {closing}",
         )
     return None
@@ -251,7 +255,7 @@ def check_reference_unused(existing: str | None, closing: str, reference: str) -
     """
     if existing is None or existing == closing:
         return None
-    return refuse(MISMATCH, "run_id_reused", f"{reference} already leads to {existing}; a run id is used once")
+    return refuse(MISMATCH, REFERENCE_REUSED, f"{reference} already leads to {existing}; a run id is used once")
 
 
 @dataclass(frozen=True)

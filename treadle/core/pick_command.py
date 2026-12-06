@@ -52,7 +52,7 @@ MAPPING_FILE = "repositories.json"  # optional, in the cabinet
 ITEM_CAP = ledger.MAX_DOCUMENT_BYTES  # the most of an item file that is read
 MAPPING_CAP = 1_000_000
 PACKAGE_CAP = 4_000_000  # the most of shuttle/__main__.py that is read to know it is a file
-TREADLE_PACKAGE = "treadle"
+IMPORT_SUFFIXES = (".py", ".pyc", ".so", ".pyd", ".pth", ".zip", ".egg", ".whl", ".pyz")
 TREADLE_NAME, SHUTTLE_NAME = "Treadle's checkout", "Shuttle's checkout"
 ITEM_VERSION = f"item/{shapes.LATEST['item']}"  # the one version a pick starts from
 
@@ -146,23 +146,32 @@ class GitFacts:
     root: str | None
     head: str | None
     clean: bool | None
-    ignored: tuple[str, ...] | None = ()
+    ignored: tuple[str, ...] | None = None
 
 
-def ignored_code(git: GitFacts, package: str) -> bool | None:
-    """Whether git ignores a file that Python could load as code from this checkout, None when it could not say.
+def ignored_code(git: GitFacts) -> bool | None:
+    """Whether an ignored file could be loaded as code from this checkout, None when git could not say.
 
-    An ignore rule must not hide code. A file counts when it is in the package folder (`treadle/` or `shuttle/`,
-    the folder `python3 -m <name>` imports from the checkout's root) or is a Python, extension or path file at the
-    top of the checkout; interpreter caches (`__pycache__`, `.pyc`) do not. Other ignored files, such as a virtual
-    environment folder or editor files, do not."""
+    An ignore rule must not hide code, and Python is started with the checkout's top folder first on its path
+    (`python3 -m <name>`), so this refuses unless a file is known to be harmless. A file is harmless when it is:
+
+    - an interpreter cache: a `.pyc` file directly in a `__pycache__` folder;
+    - anything below a top folder whose name starts with a dot (`.venv`, `.idea`): such a name cannot be imported;
+    - a file at the top whose name has no import suffix (`.py`, `.pyc`, `.so`, `.pyd`, `.pth`, `.zip`, `.egg`,
+      `.whl`, `.pyz`).
+
+    Every other ignored path counts, a folder below the top included: it could be a package or a namespace one."""
     if git.ignored is None:
         return None
     for path in git.ignored:
-        if path.endswith(".pyc") or "__pycache__/" in path:
+        parts = path.split("/")
+        if len(parts) >= 2 and parts[-2] == "__pycache__" and parts[-1].endswith(".pyc"):
             continue
-        if path.startswith(package + "/") or ("/" not in path and path.endswith((".py", ".so", ".pth", ".pyd"))):
-            return True
+        if len(parts) >= 2 and parts[0].startswith("."):
+            continue
+        if len(parts) == 1 and not parts[0].endswith(IMPORT_SUFFIXES):
+            continue
+        return True
     return False
 
 
@@ -216,9 +225,9 @@ def _head_refusal(label: str, checkout: Checkout) -> Refusal | None:
     return None
 
 
-def _dirty_refusal(label: str, checkout: Checkout, package: str) -> Refusal | None:
+def _dirty_refusal(label: str, checkout: Checkout) -> Refusal | None:
     git = checkout.git
-    if not isinstance(git, GitFacts) or git.clean is not True or ignored_code(git, package) is not False:
+    if not isinstance(git, GitFacts) or git.clean is not True or ignored_code(git) is not False:
         return refuse("source_checkout_dirty", f"{label} is not clean, or could not be checked (code is read from a clean checkout only): {checkout.path}")
     return None
 
@@ -431,8 +440,8 @@ def check_admission(
         or _treadle_refusal(roots.own)
         or _head_refusal(TREADLE_NAME, roots.own)
         or _head_refusal(SHUTTLE_NAME, roots.shuttle)
-        or _dirty_refusal(TREADLE_NAME, roots.own, TREADLE_PACKAGE)
-        or _dirty_refusal(SHUTTLE_NAME, roots.shuttle, SHUTTLE_FOLDER)
+        or _dirty_refusal(TREADLE_NAME, roots.own)
+        or _dirty_refusal(SHUTTLE_NAME, roots.shuttle)
     )
     if refusal is not None:
         return refusal

@@ -34,7 +34,7 @@ def read(document=None, allow_roles=False):
 
 
 def checkout(path, head=COMMIT_A, clean=True, package=False, **changes):
-    made = dict(path=path, real=path, kind="folder", git=core.GitFacts(path, head, clean), package=package)
+    made = dict(path=path, real=path, kind="folder", git=core.GitFacts(path, head, clean, ()), package=package)
     made.update(changes)
     return core.Checkout(**made)
 
@@ -125,7 +125,7 @@ class TheTableTests(unittest.TestCase):
             ("shuttle_path_not_checkout", SHUTTLE, checkout(SHUTTLE, real="/elsewhere", package=True)),
             ("shuttle_path_not_checkout", SHUTTLE, checkout(SHUTTLE, git=core.GitFacts(None, None, None), package=True)),
             ("shuttle_path_not_checkout", SHUTTLE, checkout(SHUTTLE, git=core.refuse("git_unavailable", "no git"), package=True)),
-            ("shuttle_path_not_checkout", SHUTTLE, checkout(SHUTTLE, git=core.GitFacts("/work", COMMIT_B, True), package=True)),
+            ("shuttle_path_not_checkout", SHUTTLE, checkout(SHUTTLE, git=core.GitFacts("/work", COMMIT_B, True, ()), package=True)),
             ("shuttle_path_not_checkout", SHUTTLE, checkout(SHUTTLE, package=False)),
         ]
         for expected, setting, shuttle in cases:
@@ -133,12 +133,12 @@ class TheTableTests(unittest.TestCase):
                 self.assertEqual((expected, 3), code(admit(roots=good_roots(shuttle=shuttle, shuttle_setting=setting))))
 
     def test_pick_admission_a_trailing_slash_on_the_shuttle_path_is_the_same_path(self):
-        roots = good_roots(shuttle=checkout(SHUTTLE + "/", COMMIT_B, package=True, real=SHUTTLE, git=core.GitFacts(SHUTTLE, COMMIT_B, True)), shuttle_setting=SHUTTLE + "/")
+        roots = good_roots(shuttle=checkout(SHUTTLE + "/", COMMIT_B, package=True, real=SHUTTLE, git=core.GitFacts(SHUTTLE, COMMIT_B, True, ())), shuttle_setting=SHUTTLE + "/")
         self.assertIsInstance(admit(roots=roots), core.Admission)
 
     def test_pick_admission_the_treadle_checkout_must_be_established(self):
         for own in (checkout(OWN, kind="missing", git=None), checkout(OWN, real="/other"), checkout(OWN, git=core.GitFacts(None, None, None)),
-                    checkout(OWN, git=core.GitFacts("/work", COMMIT_A, True)), checkout(None, real=None, kind=None, git=None)):
+                    checkout(OWN, git=core.GitFacts("/work", COMMIT_A, True, ())), checkout(None, real=None, kind=None, git=None)):
             with self.subTest(own=own):
                 self.assertEqual(("treadle_checkout_unknown", 3), code(admit(roots=good_roots(own=own))))
 
@@ -148,23 +148,36 @@ class TheTableTests(unittest.TestCase):
                 self.assertEqual(("source_head_unreadable", 3), code(admit(roots=good_roots(own=checkout(OWN, head=bad)))))
                 self.assertEqual(("source_head_unreadable", 3), code(admit(roots=good_roots(shuttle=checkout(SHUTTLE, head=bad, package=True)))))
 
-    def test_pick_admission_ignored_code_in_the_package_or_at_the_top_is_a_change_and_other_ignored_files_are_not(self):
-        def dirty(ignored, package="treadle"):
-            git = core.GitFacts(OWN, COMMIT_A, True, ignored)
-            return core.ignored_code(git, package)
-        self.assertIsNone(dirty(None))
-        for path in ("treadle/x.py", "treadle/ext.so", "treadle/data/x.json", "setup.py", "evil.so", "x.pth", "x.pyd"):
-            with self.subTest(path=path):
-                self.assertTrue(dirty((path,)))
-        for path in ("treadle/__pycache__/x.cpython-312.pyc", "treadle/x.pyc", ".venv/lib/x.py", "notes.txt", "docs/x.py", "shuttle/x.py"):
-            with self.subTest(path=path):
-                self.assertFalse(dirty((path,)))
-        self.assertTrue(dirty(("shuttle/x.py",), "shuttle"))
-        self.assertFalse(dirty(()))
-        roots = good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, ("treadle/hidden.so",))))
-        self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
-        roots = good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, None)))
-        self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
+    def test_pick_admission_an_ignored_file_is_harmless_only_when_it_is_known_to_be(self):
+        """The table of cases (each a path git ignores): fail closed, so what is not listed harmless counts."""
+        def dirty(*ignored):
+            return core.ignored_code(core.GitFacts(OWN, COMMIT_A, True, ignored))
+        harmless = (
+            "__pycache__/x.cpython-312.pyc", "treadle/__pycache__/x.cpython-312.pyc", "a/b/__pycache__/y.pyc",
+            ".venv/lib/x.py", ".venv/bin/python", ".idea/x", "notes.txt", "Makefile", "x.cfg", "json", "__pycache__",
+        )
+        for path in harmless:
+            with self.subTest(harmless=path):
+                self.assertFalse(dirty(path))
+        counts = (
+            "treadle/x.py", "treadle/ext.so", "treadle/data/x.json", "treadle/x.pyc", "setup.py", "evil.so", "evil.pyc", "x.pth", "x.pyd",
+            "x.zip", "x.egg", "x.whl", "x.pyz", "json/__init__.py", "json.pyc", "docs/x.py", "docs/notes.txt", "shuttle/x.py",
+            "x/__pycache__/y.txt", "__pycache__/y", "é.py", "shuttle/é.so",
+        )
+        for path in counts:
+            with self.subTest(counts=path):
+                self.assertTrue(dirty(path))
+        self.assertTrue(dirty("notes.txt", "json/__init__.py"))
+        self.assertFalse(dirty())
+        self.assertIsNone(core.ignored_code(core.GitFacts(OWN, COMMIT_A, True, None)))
+        self.assertIsNone(core.ignored_code(core.GitFacts(OWN, COMMIT_A, True)))  # not said is not none ignored
+
+    def test_pick_admission_a_checkout_with_ignored_code_or_an_unknown_ignored_list_is_refused(self):
+        for ignored in (("json.pyc",), ("treadle/hidden.so",), None):
+            with self.subTest(ignored=ignored):
+                for roots in (good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, ignored))),
+                              good_roots(shuttle=checkout(SHUTTLE, COMMIT_B, package=True, git=core.GitFacts(SHUTTLE, COMMIT_B, True, ignored)))):
+                    self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
 
     def test_pick_admission_the_cabinet_and_the_ledger_and_state_folder_may_not_hold_or_be_in_one_another(self):
         located = core.Located("/w/ledger", "/w/state")

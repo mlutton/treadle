@@ -133,6 +133,9 @@ MODULE_EXCEPTIONS = {
     "treadle.shell.pick_admission": {
         "pathlib": "annotations, and Path wraps a path text for the ledger's own settings and checks (no Path method is called)",
     },
+    "treadle.shell.pick_places": {
+        "pathlib": "annotations only: prepare_place, preserve_closing and clean_place name Path for the state folder and the item root; no function constructs a Path",
+    },
     "treadle.shell.pick_reach": {
         "os": "reach_path_facts and its helpers open each folder below the item root without following a link, stat each name and find the real path of the item root; _barred asks for the user id",
     },

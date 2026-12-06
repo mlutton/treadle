@@ -53,12 +53,12 @@ def git_root_facts(path: str) -> core.GitFacts | core.Refusal:
         return core.GitFacts(None, None, None)
     head = _answer(path, "rev-parse", "--verify", "--quiet", "HEAD")
     status = _git(path, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")
-    ignored = _git(path, "ls-files", "--others", "--ignored", "--exclude-standard")
+    ignored = _git(path, "ls-files", "-z", "--others", "--ignored", "--exclude-standard")
     clean = ignored_files = None
     if status is not None and status.returncode == 0:
         clean = status.stdout.strip() == ""
     if ignored is not None and ignored.returncode == 0:
-        ignored_files = tuple(ignored.stdout.splitlines())
+        ignored_files = tuple(name for name in ignored.stdout.split("\0") if name)
     return core.GitFacts(probe.stdout.strip(), head, clean, ignored_files)
 
 
