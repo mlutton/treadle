@@ -155,6 +155,11 @@ class Result:
     stopped_by_cap: bool = False  # Treadle stopped Shuttle at the cap; the record, if any, is what Shuttle left
 
 
+def ended_normally(result: Result) -> bool:
+    """Did the run run to its own end (Shuttle's ending `ended_by_itself`), as opposed to any early stop or no record."""
+    return result.ending == "ended_by_itself"
+
+
 @dataclass(frozen=True)
 class Wanted:
     """A kept file the record names. The shell reads it once into a `Reading` and hands it back."""

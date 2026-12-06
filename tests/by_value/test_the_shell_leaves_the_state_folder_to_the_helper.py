@@ -127,6 +127,9 @@ MODULE_EXCEPTIONS = {
         "os": "Ledger._open_at, _locked, _restore and Write._facts call the disk; from_environment and _run_git read the environment; check_locations and _is_git_folder use os.path on text",
         "pathlib": "from_environment, check_locations and _restore construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
+    "treadle.shell.pick_places": {
+        "pathlib": "annotations only: prepare_place, preserve_closing and clean_place name Path for the state folder and the item root; no function constructs a Path",
+    },
     "treadle.shell.pick_reach": {
         "os": "reach_path_facts and its helpers open each folder below the item root without following a link, stat each name and find the real path of the item root; _barred asks for the user id",
     },

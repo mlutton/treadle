@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from treadle.core import pick_places
 from treadle.core import place as core
 from treadle.shell import state_folder
 
@@ -23,6 +24,10 @@ class PlaceError(Exception):
     def __init__(self, refusal: core.Refusal):
         super().__init__(refusal.message)
         self.refusal = refusal
+
+
+class GitNotRun(PlaceError):
+    """Git could not be started (it is not there, or the folder it was to run in is): nothing was asked of it."""
 
 
 def _ok(result):
@@ -56,7 +61,7 @@ def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None) ->
             text=True,
         )
     except OSError as error:  # git is not there, or cwd is
-        raise PlaceError(core.git_failure(args[0], str(error))) from error
+        raise GitNotRun(core.git_failure(args[0], str(error))) from error
     if done.returncode != 0:
         raise PlaceError(core.git_failure(args[0], done.stderr))
     return done.stdout.strip()
@@ -164,13 +169,16 @@ def first_place(state: Path, place_id: str, place: Mapping, items: Path, outcome
     source = _ok(core.source_of(place, outcome_repository))
     clone = ensure_clone(state, source.repository)
     if source.fixture is not None:
-        fixture = items
+        fixture, kinds = items, []
         for segment in source.fixture.split("/"):  # a link at any segment is refused, not only the last
             fixture = fixture / segment
             with _place_errors():
-                kind = state_folder.kind_of(fixture)
-            if kind != "folder":
-                raise PlaceError(core.refuse(core.FORM, "fixture_not_a_folder", f"fixture is not a plain folder (a link or missing): {fixture}"))
+                kinds.append(state_folder.kind_of(fixture))
+            if kinds[-1] != "folder":
+                break
+        refusal = pick_places.check_fixture_segments(kinds)
+        if refusal:
+            raise PlaceError(refusal)
         commit = snapshot_fixture(state, clone, fixture)
     else:
         commit = source.commit
@@ -180,6 +188,21 @@ def first_place(state: Path, place_id: str, place: Mapping, items: Path, outcome
             _git(clone, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", remote or _ok(core.remote_for(source.repository)), f"{commit}:{_ok(core.start_reference(commit))}")
             _ok(core.check_head(_git(clone, "rev-parse", "--verify", f"{core.START_REFERENCE}{commit}^{{commit}}"), commit))
     return make_place(state, clone, place_id, commit), commit
+
+
+def place_has_commit(state: Path, place_id: str, commit: str) -> bool:
+    """Does the run's place hold the commit as an object? Git that says no is an answer; git that did not run raises GitNotRun."""
+    _ok(core.check_place_id(place_id))
+    _ok(core.check_commit(commit))
+    with _open_places(state) as places:  # places must be a real folder, not a link
+        folder = places.place(place_id)
+    try:
+        _git(folder, "cat-file", "-e", f"{commit}^{{commit}}")
+    except GitNotRun:
+        raise  # git did not answer: that is no evidence the object is missing
+    except PlaceError:
+        return False
+    return True
 
 
 def keep_closing(state: Path, repository: str, place_id: str, run_id: str, closing: str) -> str:
