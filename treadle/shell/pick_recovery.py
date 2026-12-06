@@ -6,12 +6,9 @@ sweeps. The caller holds the line lock while it runs.
 """
 
 from treadle.core import inflight
-from treadle.core import pick_places as places_core
 from treadle.core import pick_recovery as core
 from treadle.shell import place
 from treadle.shell.ledger import Ledger, LedgerError
-
-NOT_THERE = "not_there"  # the refusal code for a place that is already gone: that place is clean
 
 _UNREADABLE = (LedgerError, OSError, ValueError, RecursionError)
 
@@ -36,11 +33,16 @@ def recover_abandoned_places(ledger: Ledger, state: object, abandoned_ids: tuple
         try:
             place.remove_place(state, place_id)
         except place.PlaceError as error:
-            if error.refusal.code != NOT_THERE:
-                reports[place_id] = places_core.REMOVAL_REFUSED
+            _report(reports, place_id, error.refusal.code)
         except OSError:
-            reports[place_id] = places_core.REMOVAL_REFUSED
+            _report(reports, place_id, None)
     return tuple(sorted(reports.items()))
+
+
+def _report(reports: dict, place_id: str, code: object) -> None:
+    reason = core.removal_failure_reason(code)
+    if reason is not None:
+        reports[place_id] = reason
 
 
 def _read(ledger: Ledger, ids: tuple[str, ...]) -> tuple[tuple[inflight.PickView, ...], tuple[tuple[str, dict], ...]]:

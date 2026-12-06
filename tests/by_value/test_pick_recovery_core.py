@@ -158,5 +158,13 @@ class ReportOrderTests(unittest.TestCase):
         self.assertEqual(got[0], ("pick-a-r1", "pick-b-r1", "pick-b-r2"))
 
 
+class RemovalFailureTests(unittest.TestCase):
+    def test_pick_recovery_a_place_that_is_already_gone_is_clean_and_any_other_failure_is_refused(self):
+        self.assertIsNone(core.removal_failure_reason("not_there"))
+        for code in ("not_removable", "unsafe", "", None, 3):
+            with self.subTest(code=code):
+                self.assertEqual(core.removal_failure_reason(code), "removal_refused")
+
+
 if __name__ == "__main__":
     unittest.main()
