@@ -138,8 +138,8 @@ MODULE_EXCEPTIONS = {
         "tempfile": "make_fixture_place makes the `place` command's scratch folder",
     },
     "treadle.shell.shuttle": {
-        "os": "read_kept and run call the disk; run passes the environment on; _stop signals Shuttle's process group",
-        "pathlib": "make_reference, read_record and run construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
+        "os": "read_kept calls the disk; _wait passes the environment on; _stop signals Shuttle's process group",
+        "pathlib": "make_reference and read_record construct Path (the module's Path method calls are listed in ALLOWED_CALLS)",
     },
 }
 
@@ -246,7 +246,7 @@ ALLOWED_BASES = {
 # many, why its path is not under the state folder, or what holds it today). A method is written with a leading
 # dot. `<module>` is code at the top of a module.
 LEDGER = "the ledger repository, which Ledger.open refuses to be inside the state folder or to hold it (a Ledger made directly skips that check)"
-SHUTTLE = "a path the caller passes; no Treadle code calls this yet, so nothing yet keeps it out of the state folder: whoever connects it must, or must go through the helper"
+SHUTTLE = "a path the caller passes to the evidence-only reader (`read_record`, `read_kept`, `make_reference`); nothing keeps it out of the state folder, so whoever connects it must, or must go through the helper. A pick's call (`run_pick_call`) reads and writes through the helper"
 PLACE_COMMAND = "the `place` command's own folder, named on the command line; nothing refuses one inside the state folder"
 CABINET = "the cabinet, which the check of its location refuses to overlap the worked-on repositories, Treadle's checkout and Shuttle's; the helper opened the file without following a link, so the descriptor is of a file below the cabinet (nothing yet refuses a cabinet inside the state folder)"
 PACKAGE = "Treadle's own data in the package, not the state folder (the settings refuse a state folder inside Treadle's checkout)"
@@ -288,10 +288,6 @@ ALLOWED_CALLS = {
     ("treadle.shell.shuttle", "read_kept", "os.open"): (1, f"a file Shuttle kept, read without following a link: {SHUTTLE}"),
     ("treadle.shell.shuttle", "read_kept", "os.fdopen"): (1, f"a file Shuttle kept: {SHUTTLE}"),
     ("treadle.shell.shuttle", "read_kept", "os.fstat"): (1, f"a file Shuttle kept: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "run", "os.path.lexists"): (1, f"the record Shuttle writes, in the records folder the call names: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "run", ".is_file"): (1, f"the record Shuttle writes, in the records folder the call names: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "run", ".mkdir"): (1, f"the documents folder the call names: {SHUTTLE}"),
-    ("treadle.shell.shuttle", "run", ".write_text"): (1, f"the request document in the documents folder the call names: {SHUTTLE}"),
     ("treadle.shell.shuttle", "_record_bytes", ".open"): (1, f"the record Shuttle wrote: {SHUTTLE}"),
 }  # fmt: skip
 

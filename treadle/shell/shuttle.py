@@ -5,6 +5,11 @@ record and the files it keeps must be, and every refusal. This module does what 
 and hands the core what it saw: it writes the request, starts `python3 -m shuttle run` (the one
 place Treadle starts Shuttle), stops it past the cap, and reads each file once, without following
 a link. Only the command driver is used: no vendor model is ever started.
+
+A pick's call (`run_pick_call`) takes the records and documents folders already open
+(`treadle.shell.state_folder.Folder`): the request is made exclusively in the documents folder and
+every file is read from its folder by name, never by a path in a record. `read_record` is the
+evidence-only reader and checks no identity of the call.
 """
 
 import os
@@ -16,6 +21,8 @@ from pathlib import Path
 
 from treadle.core import shuttle as core
 from treadle.core.shuttle import Call, Reading, RecordRefused, Reference, Result, Unreadable
+from treadle.core.state_folder import Refusal
+from treadle.shell.state_folder import Folder, StateFolderError
 
 BLOCK = 1 << 16
 
@@ -71,24 +78,45 @@ def _stop(process: subprocess.Popen, grace_seconds: float) -> str:
     return stderr if stderr is not None else process.communicate()[1]
 
 
-def run(call: Call, shuttle: Path, documents: Path, cap_seconds: float | None = None, grace_seconds: float = core.STOP_GRACE_SECONDS) -> Result:
-    """Start Shuttle on one call and read the record it left.
+def create_request(documents: Folder, name: str, data: bytes) -> Path:
+    """Write a request document exclusively, in a folder already open; returns its path.
 
-    Waits for Shuttle as long as the core says (`cap_seconds`, else the call's limit plus a
-    margin). Past that it stops the process it started, SIGTERM first and SIGKILL after
-    `grace_seconds`, and reads the record Shuttle wrote if it wrote one (`stopped_by_cap` is then
-    true); with none it returns `no_record`. A record is judged by the core, which can raise
-    `RecordRefused`.
-    """
-    cap = core.cap_seconds(call.time_limit_seconds, cap_seconds)
-    document = core.build_document(call)
-    record = Path(call.records) / core.record_name(call.request_id)
-    core.refuse_reused_request(call.request_id, os.path.lexists(record))
-    documents.mkdir(parents=True, exist_ok=True)
-    document_file = documents / f"{call.request_id}.json"
-    document_file.write_text(core.document_text(document), encoding="utf-8")
+    A name already there, a link included, raises FileExistsError and nothing is replaced."""
+    documents.create_file(name, data)
+    return documents.place(name)
+
+
+def read_record_file(folder: Folder, name: str, limit: int) -> bytes | Unreadable:
+    """The bytes of one regular file of an open folder, read without following a link, or why they were not read.
+
+    `Unreadable.problem` is `ABSENT`, `LINKED`, `NOT_A_PLAIN_FILE`, `TOO_LARGE` (more than `limit` bytes) or the
+    name of what failed. A file over the limit is not read to the end."""
+    reading = _read_child(folder, name, None, limit)
+    return reading if isinstance(reading, Unreadable) else reading.kept
+
+
+def _read_child(folder: Folder, name: str, keep: int | None, limit: int | None) -> Reading | Unreadable:
+    reading = Reading(keep, limit)
+    try:
+        folder.read_regular(name, reading.add)
+    except StateFolderError as error:
+        code = error.refusal.code
+        return Unreadable({"absent": core.ABSENT, "linked": core.LINKED, "not_regular": core.NOT_A_PLAIN_FILE}.get(code, code))
+    return Unreadable(core.TOO_LARGE) if reading.too_large else reading
+
+
+def _occupied(folder: Folder, name: str) -> bool | None:
+    """Is anything at the name, a link or a folder included; None when the folder could not be looked into."""
+    try:
+        return folder.identity_of(name) is not None
+    except StateFolderError:
+        return None
+
+
+def _wait(document: Path, shuttle: Path, cap: float, grace_seconds: float) -> tuple[bool, str]:
+    """Start Shuttle on a document and wait for it; past the cap, stop it. Returns whether it was capped, and its standard error."""
     process = subprocess.Popen(
-        [sys.executable, "-m", "shuttle", "run", str(document_file)],
+        [sys.executable, "-m", "shuttle", "run", str(document)],
         cwd=shuttle,
         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
         stdout=subprocess.PIPE,
@@ -105,11 +133,64 @@ def run(call: Call, shuttle: Path, documents: Path, cap_seconds: float | None = 
     finally:
         if process.poll() is None:  # Treadle is itself being interrupted: do not leave Shuttle behind
             _stop(process, grace_seconds)
-    missing = core.no_record(record.is_file(), capped, cap, stderr)
-    if missing is not None:
-        return missing
-    plan = core.judge_record(_record_bytes(record), str(record), call)
-    return _finish(plan, capped)
+    return capped, stderr
+
+
+def run_pick_call(
+    call: Call, shuttle: Path, records: Folder, documents: Folder, cap_seconds: float | None = None, grace_seconds: float = core.STOP_GRACE_SECONDS
+) -> core.PickVerdict:
+    """Guard one call to Shuttle for a pick: write its request, run it, and read what it left, deciding as the core does.
+
+    `records` and `documents` are open, pre-made folders (`state_folder.Folder`); the call's records folder must be `records`.
+    The request is made exclusively and every file is read from its folder by name, without following a link. A call
+    refused before launch, a Shuttle that left no record and a record the core refuses come back as verdicts
+    (`core.PickVerdict`), never raised; a call that cannot be made at all (`ValueError` from the core) is the caller's mistake and is raised."""
+    cap = core.cap_seconds(call.time_limit_seconds, cap_seconds)
+    document = core.build_document(call)
+    if call.statement_shape is not None:
+        core.shape_hash(call.statement_shape)  # a shape that cannot be hashed is the caller's mistake, found before Shuttle runs
+    request_name, outcome_name = f"{call.request_id}.json", core.record_name(call.request_id)
+    wrong = core.records_folder_is_the_calls(call, records.path)
+    if wrong:
+        return wrong
+    copy_name = core.statement_copy_name(call.statement_path, documents.path)
+    copy_there = False if copy_name is None else None if isinstance(copy_name, Refusal) else _occupied(documents, copy_name)
+    refused = core.refuse_start(_occupied(documents, request_name), _occupied(records, outcome_name), copy_there)
+    if refused:
+        return refused
+    try:
+        request = create_request(documents, request_name, core.document_text(document).encode("utf-8"))
+    except FileExistsError:
+        return core.local_failure(core.REQUEST_OCCUPIED, "the request document is already there; a request id is used once")
+    except StateFolderError as error:
+        return core.local_failure(core.FOLDER_UNUSABLE, str(error))
+    try:
+        capped, stderr = _wait(request, shuttle, cap, grace_seconds)
+    except OSError as error:
+        return core.local_failure(core.PROCESS_NOT_STARTED, f"Shuttle could not be started: {type(error).__name__}")
+    return read_pick_record(call, records, capped, cap, stderr)
+
+
+def read_pick_record(call: Call, records: Folder, capped: bool, cap: float, standard_error: str) -> core.PickVerdict:
+    """The verdict on what a call left in its records folder (which may be nothing)."""
+    name = core.record_name(call.request_id)
+    data = read_record_file(records, name, core.RECORD_CAP)
+    if isinstance(data, Unreadable):
+        if data.problem == core.ABSENT:
+            return core.no_record_verdict(core.no_record(False, capped, cap, standard_error), capped)
+        kind = core.RECORD_TOO_LARGE if data.problem == core.TOO_LARGE else core.RECORD_MISSING
+        return core.refused_verdict(RecordRefused(kind, f"the record {data.reason}"))
+    record_path = f"{str(call.records).rstrip('/')}/{name}"
+    try:
+        copy = read_record_file(records, f"{call.request_id}.request.json", core.RECORD_CAP)
+        plan = core.judge_pick_record(data, record_path, call)
+        refusal = core.check_request_record(copy, call) if isinstance(copy, bytes) else core.request_record_unreadable(copy)
+        if refusal:
+            raise refusal
+        readings = {want.role: _read_child(records, want.name, want.keep, want.limit) for want in plan.wanted}
+        return core.accepted_verdict(core.finish_pick(plan, readings, call, capped))
+    except RecordRefused as refusal:
+        return core.refused_verdict(refusal)
 
 
 def _record_bytes(record: Path) -> bytes:

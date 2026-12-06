@@ -240,6 +240,39 @@ class SwappedAtEachStepTests(Base):
         self.assertVictimUntouched()
 
 
+class FilesTests(Base):
+    def test_a_file_is_made_once_and_never_replaced_or_followed(self):
+        folder = self.open_state()
+        folder.create_file("a.json", b"one")
+        self.assertEqual((self.state / "a.json").read_bytes(), b"one")
+        with self.assertRaises(FileExistsError):
+            folder.create_file("a.json", b"two")
+        (self.state / "b.json").symlink_to(self.victim / "new")
+        with self.assertRaises(FileExistsError):
+            folder.create_file("b.json", b"two")
+        self.assertEqual((self.state / "a.json").read_bytes(), b"one")
+        self.assertFalse((self.victim / "new").exists())
+        self.assertEqual(self.refusal(folder.create_file, "../x", b"").code, "bad_name")
+
+    def test_a_regular_file_is_read_in_blocks_and_stops_when_told(self):
+        (self.state / "f").write_bytes(b"abcdefghij")
+        blocks = []
+        self.open_state().read_regular("f", lambda block: blocks.append(block) or True, block=4)
+        self.assertEqual(blocks, [b"abcd", b"efgh", b"ij"])
+        blocks.clear()
+        self.open_state().read_regular("f", lambda block: blocks.append(block) and False, block=4)
+        self.assertEqual(blocks, [b"abcd"])
+
+    def test_what_is_not_a_regular_file_says_why(self):
+        folder = self.open_state()
+        (self.state / "real").write_text("x")
+        (self.state / "link").symlink_to(self.state / "real")
+        (self.state / "dir").mkdir()
+        os.mkfifo(self.state / "pipe")
+        codes = {name: self.refusal(folder.read_regular, name, lambda block: True).code for name in ("nothing", "link", "dir", "pipe")}
+        self.assertEqual(codes, {"nothing": "absent", "link": "linked", "dir": "not_regular", "pipe": "not_regular"})
+
+
 class RemovalTests(Base):
     def folder(self):
         (self.state / "places" / "p1" / "a" / "b").mkdir(parents=True)
