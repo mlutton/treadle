@@ -5,6 +5,7 @@
     "commands.py",
     "inflight.py",
     "ledger.py",
+    "pick_session.py",
     "place.py",
     "schema.py",
     "shapes.py",

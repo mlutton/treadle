@@ -12,6 +12,7 @@ from treadle.core import ledger as ledger_core
 from treadle.shell.ledger import (
     FormRefused,
     Ledger,
+    LedgerError,
     LedgerDamaged,
     Settings,
     SettingsRefused,
@@ -596,6 +597,22 @@ class LookupTests(Base):
             self.ledger.pick_for_commit("abc")
 
 
+
+
+class ErrorCodeTests(Base):
+    def test_a_refusal_keeps_its_code_and_its_message(self):
+        self.start("pick-1")
+        with self.assertRaises(WriteRefused) as caught:
+            self.start("pick-1")
+        self.assertEqual((caught.exception.code, str(caught.exception)), ("pick_exists", "pick already exists: pick-1"))
+        with self.assertRaises(FormRefused) as caught:
+            self.ledger.lines("Bad Pick")
+        self.assertEqual(caught.exception.code, "bad_pick")
+
+    def test_an_error_built_from_a_message_alone_has_no_code(self):
+        error = WriteFailed("one line")
+        self.assertEqual((error.code, str(error), error.args), (None, "one line", ("one line",)))
+        self.assertEqual(LedgerError("x", code="c").code, "c")
 
 
 class SeamTests(Base):

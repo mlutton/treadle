@@ -97,6 +97,12 @@ def _views(ledger: Ledger) -> list[core.PickView]:
     ]
 
 
+def newest_pick(ledger: Ledger, line: str) -> str | None:
+    """The pick the ledger started last on the line, or None if it has none."""
+    on_line = core.picks_on_line(line, _views(ledger))
+    return on_line[-1].pick if on_line else None
+
+
 @dataclass
 class Pick:
     """A pick that has started. Its line's lock stays taken until released."""
@@ -105,6 +111,17 @@ class Pick:
     line: str
     abandoned: tuple[str, ...]
     _fd: int | None = field(repr=False)
+
+    def holds_lock(self, state: Path) -> bool:
+        """Is the lock this pick took still the lock at the line's path? False once released, removed or replaced."""
+        if self._fd is None:
+            return False
+        name = _ok(core.lock_file_name(self.line))
+        try:
+            with state_folder.open_state(state) as root, root.descend(core.LOCKS) as locks:
+                return core.same_file(state_folder.identity(self._fd), locks.identity_of(name))
+        except state_folder.StateFolderError as error:
+            raise _refused(error) from error
 
     def release(self) -> None:
         if self._fd is not None:
