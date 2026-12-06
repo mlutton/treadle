@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from treadle.core import pick_places
 from treadle.core import place as core
 from treadle.shell import state_folder
 
@@ -40,7 +41,7 @@ def _place_errors(folder: str = core.PLACES):
         raise PlaceError(core.refusal_for(error.refusal, folder)) from error
 
 
-def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None) -> str:
+def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None, stdin: str | None = None, quiet: bool = False) -> str:
     """The one place git is run. The caller's GIT_ variables, global config and hooks are dropped."""
     env = core.git_environment(os.environ, os.devnull)
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -50,7 +51,8 @@ def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None) ->
             ["git", *core.GIT_OPTIONS, *args],
             cwd=cwd,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if stdin is None else None,
+            input=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -58,6 +60,8 @@ def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None) ->
     except OSError as error:  # git is not there, or cwd is
         raise PlaceError(core.git_failure(args[0], str(error))) from error
     if done.returncode != 0:
+        raise PlaceError(core.git_failure(args[0], done.stderr))
+    if quiet and done.stderr.strip():  # a command that answers on stdout and warns on stderr did not fully answer
         raise PlaceError(core.git_failure(args[0], done.stderr))
     return done.stdout.strip()
 
@@ -164,13 +168,16 @@ def first_place(state: Path, place_id: str, place: Mapping, items: Path, outcome
     source = _ok(core.source_of(place, outcome_repository))
     clone = ensure_clone(state, source.repository)
     if source.fixture is not None:
-        fixture = items
+        fixture, kinds = items, []
         for segment in source.fixture.split("/"):  # a link at any segment is refused, not only the last
             fixture = fixture / segment
             with _place_errors():
-                kind = state_folder.kind_of(fixture)
-            if kind != "folder":
-                raise PlaceError(core.refuse(core.FORM, "fixture_not_a_folder", f"fixture is not a plain folder (a link or missing): {fixture}"))
+                kinds.append(state_folder.kind_of(fixture))
+            if kinds[-1] != "folder":
+                break
+        refusal = pick_places.check_fixture_segments(kinds)
+        if refusal:
+            raise PlaceError(refusal)
         commit = snapshot_fixture(state, clone, fixture)
     else:
         commit = source.commit
@@ -180,6 +187,20 @@ def first_place(state: Path, place_id: str, place: Mapping, items: Path, outcome
             _git(clone, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", remote or _ok(core.remote_for(source.repository)), f"{commit}:{_ok(core.start_reference(commit))}")
             _ok(core.check_head(_git(clone, "rev-parse", "--verify", f"{core.START_REFERENCE}{commit}^{{commit}}"), commit))
     return make_place(state, clone, place_id, commit), commit
+
+
+def place_object_check(state: Path, place_id: str, commit: str) -> str:
+    """Git's one-line answer (`<id> missing`, or `<id> <type> <size>`) to whether the run's place holds the commit.
+
+    A missing object is an answer and exits 0; git that fails (not started, no repository, an unreadable
+    store) raises PlaceError, so a fault in the place is never read as a missing object.
+    """
+    _ok(core.check_place_id(place_id))
+    _ok(core.check_commit(commit))
+    with _open_places(state) as places:  # places must be a real folder, not a link
+        folder = places.place(place_id)
+    # GIT_DIR: the place's own repository or nothing, never a parent folder's; quiet: an unreadable or corrupt object is no answer
+    return _git(folder, "cat-file", "--batch-check", stdin=f"{commit}\n", extra={"GIT_DIR": ".git"}, quiet=True)
 
 
 def keep_closing(state: Path, repository: str, place_id: str, run_id: str, closing: str) -> str:
