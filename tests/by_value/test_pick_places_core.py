@@ -141,21 +141,30 @@ class ClosingClaimTests(unittest.TestCase):
 
 
 class KeepTests(unittest.TestCase):
-    def test_pick_places_a_reference_that_leads_elsewhere_is_a_claim_that_cannot_be_verified(self):
-        refusal = place.check_head(OTHER, CLOSING)
-        self.assertEqual(core.keep_verification(refusal), core.DIFFERS)
+    def failure(self, refusal):
+        return core.keep_failure(OPENING, OPENING, CLOSING, True, refusal)
 
-    def test_pick_places_an_existing_reference_that_leads_elsewhere_is_not_a_verification_result(self):
+    def test_pick_places_a_closing_commit_is_claimed_only_as_a_commit_id(self):
+        self.assertTrue(core.claims_closing(CLOSING))
+        for value in (None, "", "xyz", "B" * 40, 7):
+            self.assertFalse(core.claims_closing(value))
+
+    def test_pick_places_a_reference_that_leads_elsewhere_is_a_claim_that_cannot_be_verified(self):
+        refusal = self.failure(place.check_head(OTHER, CLOSING))
+        self.assertEqual(code(refusal), ("record_refused", "closing_not_kept"))
+
+    def test_pick_places_an_existing_reference_that_leads_elsewhere_stays_a_failure(self):
         refusal = place.check_reference_unused(OTHER, CLOSING, "refs/treadle/run/run-1")
         self.assertEqual(refusal.code, place.REFERENCE_REUSED)
-        self.assertIsNone(core.keep_verification(refusal))
+        self.assertIs(self.failure(refusal), refusal)
 
     def test_pick_places_the_same_commit_may_be_kept_again(self):
         self.assertIsNone(place.check_reference_unused(CLOSING, CLOSING, "refs/treadle/run/run-1"))
         self.assertIsNone(place.check_reference_unused(None, CLOSING, "refs/treadle/run/run-1"))
 
     def test_pick_places_a_git_failure_is_not_a_verification_result(self):
-        self.assertIsNone(core.keep_verification(place.git_failure("fetch", "no")))
+        failure = place.git_failure("fetch", "no")
+        self.assertIs(self.failure(failure), failure)
 
 
 class CleanupTests(unittest.TestCase):

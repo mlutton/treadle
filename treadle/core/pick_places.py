@@ -172,14 +172,23 @@ def check_closing_claim(
     return None
 
 
-def keep_verification(refusal: place.Refusal) -> str | None:
-    """What a refusal of the place module's keep says about the claimed closing commit.
+def claims_closing(record_after: object) -> bool:
+    """Does the record name a closing commit (in the form of a commit id) for the shell to look for in the place?"""
+    return isinstance(record_after, str) and place.check_commit(record_after) is None
 
-    DIFFERS when the reference fetched for it does not lead to it, so the claim cannot be verified.
-    None for any other refusal (an existing reference that leads elsewhere, git that did not run,
-    a file that could not be used): the pick reports that refusal as it is, a failure, never a claim refused.
+
+def keep_failure(
+    opening_commit: object, record_before: object, record_after: object, ended_normally: object, refusal: place.Refusal
+) -> place.Refusal:
+    """The refusal a failed keep is reported as.
+
+    A reference that does not lead to the closing commit means the claim cannot be verified: the
+    claim check refuses it as a record refusal (exit 1). Any other refusal (an existing reference
+    that leads elsewhere, git that did not run, a file that could not be used) is reported as it is, a failure (exit 4).
     """
-    return DIFFERS if refusal.code == place.HEAD_DIFFERS else None
+    if refusal.code == place.HEAD_DIFFERS:
+        return check_closing_claim(opening_commit, record_before, record_after, ended_normally, DIFFERS) or refusal
+    return refusal
 
 
 def cleanup_reason(lines: object, request_id: object) -> str | None:

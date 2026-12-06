@@ -103,19 +103,16 @@ def preserve_closing(state: Path, repository: str, request_id: str, opening_comm
     """
     before, after = result.commit_before, result.commit_after
     ended = ended_normally(result)
-    claimed = isinstance(after, str) and place_core.check_commit(after) is None
+    claimed = core.claims_closing(after)
     try:
         found = (core.PRESENT if place.place_has_commit(state, request_id, after) else core.ABSENT) if claimed else None
         _check(core.check_closing_claim(opening_commit, before, after, ended, found))
-        if after is None:
+        if not claimed:
             return None
         try:
             place.keep_closing(state, repository, request_id, request_id, after)
         except place.PlaceError as error:
-            verification = core.keep_verification(error.refusal)
-            if verification is not None:
-                _check(core.check_closing_claim(opening_commit, before, after, ended, verification))
-            raise PickPlacesError(error.refusal) from error
+            raise PickPlacesError(core.keep_failure(opening_commit, before, after, ended, error.refusal)) from error
     except place.PlaceError as error:  # the place could not be asked
         raise PickPlacesError(error.refusal) from error
     except OSError as error:
