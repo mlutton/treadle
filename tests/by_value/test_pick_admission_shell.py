@@ -130,7 +130,7 @@ class AdmissionTests(Base):
         self.refused(self.admit(), "bad_item")
 
     def test_pick_admission_an_item_over_the_cap_is_unreadable_and_a_link_is_followed_to_its_target(self):
-        self.remade(b" " * (core.ITEM_CAP + 1))
+        self.remade(json.dumps(item()).encode() + b" " * (core.ITEM_CAP + 1))
         self.refused(self.admit(), "item_unreadable")
         self.remade(item())
         link = self.base / "link.json"
@@ -218,14 +218,54 @@ class AdmissionTests(Base):
                 tracked.write_bytes(original)
                 self.assertIsInstance(self.admit(), shell.Admitted)
 
-    def test_pick_admission_an_ignored_python_file_is_dirty_and_an_ignored_cache_is_not(self):
+    def test_pick_admission_ignored_code_in_a_package_is_dirty_and_ignored_files_elsewhere_are_not(self):
         folder = self.fixture.shuttle
-        (folder / ".git/info/exclude").write_text("*.py\n*.pyc\n")
-        (folder / "ghost.py").write_text("x = 1\n")
-        self.refused(self.admit(), "source_checkout_dirty")
-        (folder / "ghost.py").unlink()
-        (folder / "cache.pyc").write_bytes(b"\0")
+        (folder / ".git/info/exclude").write_text("*.py\n*.pyc\n*.so\n.venv/\n")
+        (folder / ".venv/lib").mkdir(parents=True)
+        (folder / ".venv/lib/tool.py").write_text("x = 1\n")
+        (folder / "shuttle/__pycache__").mkdir()
+        (folder / "shuttle/__pycache__/x.pyc").write_bytes(b"\0")
         self.assertIsInstance(self.admit(), shell.Admitted)
+        for name in ("shuttle/ghost.py", "shuttle/evil.so", "top.py"):
+            with self.subTest(name=name):
+                (folder / name).write_bytes(b"x = 1\n")
+                self.refused(self.admit(), "source_checkout_dirty")
+                (folder / name).unlink()
+        self.assertIsInstance(self.admit(), shell.Admitted)
+
+    def test_pick_admission_the_cabinet_is_apart_from_the_ledger_and_the_state_folder(self):
+        cabinet = self.fixture.cabinet
+        (cabinet / "roles/judge/st").mkdir()
+        self.refused(self.admit(environ={**self.environ, "TREADLE_STATE": str(cabinet / "roles/judge/st")}), "cabinet_overlap")
+        self.refused(self.admit(environ={**self.environ, "TREADLE_LEDGER": str(cabinet / "ledger")}), "cabinet_overlap")
+        outer = self.base / "outer"
+        (outer / "state").mkdir(parents=True)
+        files = {path: (cabinet / path).read_bytes() for path in ("routing.json", "roles/judge/what.md", "models/stand-in/words.md")}
+        for path, data in files.items():
+            (outer / "state/cab" / path).parent.mkdir(parents=True, exist_ok=True)
+            (outer / "state/cab" / path).write_bytes(data)
+        environ = {**self.environ, "TREADLE_STATE": str(outer / "state"), "TREADLE_CABINET": str(outer / "state/cab")}
+        self.refused(self.admit(environ=environ), "cabinet_overlap")
+        self.no_pick_written()
+
+    def test_pick_admission_the_checkouts_are_protected_from_a_declared_folder(self):
+        for target in ("treadle-checkout", "shuttle-checkout"):  # each is a plain folder below the item root
+            with self.subTest(target=target):
+                self.remade(item(may_see=[target]))
+                self.refused(self.admit(), "overlaps_protected")
+
+    def test_pick_admission_the_row_of_a_fixture_inside_the_ledger_does_not_wait_for_the_cabinet(self):
+        inside = self.fixture.root / "fixture"
+        inside.mkdir()
+        environ = {**self.environ, "TREADLE_LEDGER": str(inside / "ledger"), "TREADLE_CABINET": str(self.base / "no-cabinet")}
+        self.refused(self.admit(environ=environ), "inside_forbidden")
+
+    def test_pick_admission_a_shuttle_folder_without_its_main_file_is_not_a_shuttle_checkout(self):
+        (self.fixture.shuttle / "shuttle/__main__.py").unlink()
+        (self.fixture.shuttle / "shuttle/other.py").write_text("x = 1\n")
+        git(self.fixture.shuttle, "add", "-A")
+        git(self.fixture.shuttle, "commit", "-q", "-m", "no main")
+        self.refused(self.admit(), "shuttle_path_not_checkout")
 
     def test_pick_admission_a_head_that_cannot_be_read_is_refused(self):
         empty = self.base / "empty-shuttle"

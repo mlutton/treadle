@@ -148,11 +148,33 @@ class TheTableTests(unittest.TestCase):
                 self.assertEqual(("source_head_unreadable", 3), code(admit(roots=good_roots(own=checkout(OWN, head=bad)))))
                 self.assertEqual(("source_head_unreadable", 3), code(admit(roots=good_roots(shuttle=checkout(SHUTTLE, head=bad, package=True)))))
 
-    def test_pick_admission_an_ignored_python_file_or_an_unknown_one_counts_as_a_change(self):
-        for ignored in (True, None):
-            with self.subTest(ignored=ignored):
-                roots = good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, ignored)))
-                self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
+    def test_pick_admission_ignored_code_in_the_package_or_at_the_top_is_a_change_and_other_ignored_files_are_not(self):
+        def dirty(ignored, package="treadle"):
+            git = core.GitFacts(OWN, COMMIT_A, True, ignored)
+            return core.ignored_code(git, package)
+        self.assertIsNone(dirty(None))
+        for path in ("treadle/x.py", "treadle/ext.so", "treadle/data/x.json", "setup.py", "evil.so", "x.pth", "x.pyd"):
+            with self.subTest(path=path):
+                self.assertTrue(dirty((path,)))
+        for path in ("treadle/__pycache__/x.cpython-312.pyc", "treadle/x.pyc", ".venv/lib/x.py", "notes.txt", "docs/x.py", "shuttle/x.py"):
+            with self.subTest(path=path):
+                self.assertFalse(dirty((path,)))
+        self.assertTrue(dirty(("shuttle/x.py",), "shuttle"))
+        self.assertFalse(dirty(()))
+        roots = good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, ("treadle/hidden.so",))))
+        self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
+        roots = good_roots(own=checkout(OWN, git=core.GitFacts(OWN, COMMIT_A, True, None)))
+        self.assertEqual(("source_checkout_dirty", 3), code(admit(roots=roots)))
+
+    def test_pick_admission_the_cabinet_and_the_ledger_and_state_folder_may_not_hold_or_be_in_one_another(self):
+        located = core.Located("/w/ledger", "/w/state")
+        self.assertIsNone(core.cabinet_apart(located, "/w/cabinet"))
+        for cabinet in ("/w/cabinet", "/w/ledger", "/w/state", "/w/ledger/inner", "/w/state/inner", "/w", "/"):
+            with self.subTest(cabinet=cabinet):
+                found = core.cabinet_apart(located, cabinet)
+                self.assertEqual(None if cabinet == "/w/cabinet" else ("cabinet_overlap", 3), None if found is None else code(found))
+        self.assertEqual(("cabinet_overlap", 3), code(core.cabinet_apart(core.Located("/w/cabinet/l", "/s"), "/w/cabinet")))
+        self.assertEqual(("cabinet_overlap", 3), code(core.cabinet_apart(core.Located("/l", "/w/cabinet/roles/judge/st"), "/w/cabinet")))
 
     def test_pick_admission_a_checkout_that_is_not_clean_is_refused_and_so_is_one_that_could_not_be_checked(self):
         for clean in (False, None):
@@ -216,6 +238,8 @@ class RepositoriesTests(unittest.TestCase):
             "a duplicate key": (b'{"repo:a/a": "/x", "repo:a/a": "/y"}', core.PRESENT),
             "a fixture key": (b'{"fixture:a": "/x"}', core.PRESENT),
             "a key of no form": (b'{"owner/name": "/x"}', core.PRESENT),
+            "a key that stops after the prefix": (b'{"repo:a": "/x"}', core.PRESENT),
+            "a key with a space": (b'{"repo:a/a b": "/x"}', core.PRESENT),
             "a relative path": (b'{"repo:a/a": "x"}', core.PRESENT),
             "an empty path": (b'{"repo:a/a": ""}', core.PRESENT),
             "a path that is not text": (b'{"repo:a/a": 3}', core.PRESENT),

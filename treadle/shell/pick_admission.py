@@ -142,7 +142,9 @@ def admit_at(argv: list[str], environ: Mapping[str, str], allow_roles: bool, tre
     forbidden = core.cabinet_forbidden(treadle, shuttle_setting, ())
     cabinet = pick_routing.load_cabinet(cabinet_setting, forbidden, item.roles)
     repositories = None
-    worked_on: tuple[str, ...] = ()
+    worked_on = tuple(  # a fixture's folder needs neither the cabinet nor the mapping
+        str(state_folder.real_path(root)) for root in core.worked_on_candidates(item.admitted.source, core.Repositories(()), item_root)
+    )
     if not isinstance(cabinet, routing_core.Refusal):
         repositories = _repositories(cabinet.path)
         if isinstance(repositories, core.Repositories):
@@ -155,6 +157,8 @@ def admit_at(argv: list[str], environ: Mapping[str, str], allow_roles: bool, tre
             if again is not None:
                 cabinet = again
     settings = _locate(environ, worked_on, treadle)
+    if isinstance(settings.located, core.Located) and not isinstance(cabinet, (routing_core.Refusal, core.Refusal)):
+        cabinet = core.cabinet_apart(settings.located, cabinet.path) or cabinet
     reach = None
     if (
         isinstance(settings.located, core.Located)

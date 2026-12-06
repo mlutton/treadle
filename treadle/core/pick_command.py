@@ -52,6 +52,7 @@ MAPPING_FILE = "repositories.json"  # optional, in the cabinet
 ITEM_CAP = ledger.MAX_DOCUMENT_BYTES  # the most of an item file that is read
 MAPPING_CAP = 1_000_000
 PACKAGE_CAP = 4_000_000  # the most of shuttle/__main__.py that is read to know it is a file
+TREADLE_PACKAGE = "treadle"
 TREADLE_NAME, SHUTTLE_NAME = "Treadle's checkout", "Shuttle's checkout"
 ITEM_VERSION = f"item/{shapes.LATEST['item']}"  # the one version a pick starts from
 
@@ -139,13 +140,30 @@ class GitFacts:
     """What git said at a folder: its top folder, the commit at HEAD and whether the tree is clean.
 
     Each is None when git could not say. `clean` is whether the tree has no change and no untracked file, ignored
-    files apart; `ignored_code` whether git ignores a Python file there (an ignore rule must not hide code).
-    A tree is accepted only when `clean` is True and `ignored_code` is False (`_dirty_refusal`)."""
+    files apart; `ignored` the files git ignores there (None when it could not say). A tree is accepted only
+    when `clean` is True and no ignored file could be loaded as code (`ignored_code`, `_dirty_refusal`)."""
 
     root: str | None
     head: str | None
     clean: bool | None
-    ignored_code: bool | None = False
+    ignored: tuple[str, ...] | None = ()
+
+
+def ignored_code(git: GitFacts, package: str) -> bool | None:
+    """Whether git ignores a file that Python could load as code from this checkout, None when it could not say.
+
+    An ignore rule must not hide code. A file counts when it is in the package folder (`treadle/` or `shuttle/`,
+    the folder `python3 -m <name>` imports from the checkout's root) or is a Python, extension or path file at the
+    top of the checkout; interpreter caches (`__pycache__`, `.pyc`) do not. Other ignored files, such as a virtual
+    environment folder or editor files, do not."""
+    if git.ignored is None:
+        return None
+    for path in git.ignored:
+        if path.endswith(".pyc") or "__pycache__/" in path:
+            continue
+        if path.startswith(package + "/") or ("/" not in path and path.endswith((".py", ".so", ".pth", ".pyd"))):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -198,9 +216,9 @@ def _head_refusal(label: str, checkout: Checkout) -> Refusal | None:
     return None
 
 
-def _dirty_refusal(label: str, checkout: Checkout) -> Refusal | None:
+def _dirty_refusal(label: str, checkout: Checkout, package: str) -> Refusal | None:
     git = checkout.git
-    if not isinstance(git, GitFacts) or git.clean is not True or git.ignored_code is not False:
+    if not isinstance(git, GitFacts) or git.clean is not True or ignored_code(git, package) is not False:
         return refuse("source_checkout_dirty", f"{label} is not clean, or could not be checked (code is read from a clean checkout only): {checkout.path}")
     return None
 
@@ -322,6 +340,16 @@ def scripts_to_plan(routing: pick_routing.Routing, roles: Sequence[str]) -> tupl
     return tuple(names)
 
 
+def cabinet_apart(located: "Located", cabinet: str) -> Refusal | None:
+    """The cabinet and the ledger and state folder may not hold or be inside one another (both ways).
+
+    The state folder's files must never become references sent to a role, and the ledger must not be one."""
+    for what, root in (("the ledger", located.ledger_path), ("the state folder", located.state_path)):
+        if ledger.is_inside(root, cabinet) or ledger.is_inside(cabinet, root):
+            return refuse("cabinet_overlap", f"the cabinet overlaps {what}: {cabinet}")
+    return None
+
+
 def reach_declarations(document: Mapping[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     """The support folder and the `may_see` folders the item declares, relative to the item root."""
     return document["place"]["support"], tuple(document["may_see"])
@@ -403,8 +431,8 @@ def check_admission(
         or _treadle_refusal(roots.own)
         or _head_refusal(TREADLE_NAME, roots.own)
         or _head_refusal(SHUTTLE_NAME, roots.shuttle)
-        or _dirty_refusal(TREADLE_NAME, roots.own)
-        or _dirty_refusal(SHUTTLE_NAME, roots.shuttle)
+        or _dirty_refusal(TREADLE_NAME, roots.own, TREADLE_PACKAGE)
+        or _dirty_refusal(SHUTTLE_NAME, roots.shuttle, SHUTTLE_FOLDER)
     )
     if refusal is not None:
         return refusal
