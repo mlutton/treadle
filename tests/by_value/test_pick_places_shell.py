@@ -420,6 +420,18 @@ class PreserveTests(Base):
         self.assertEqual((error.refusal.kind, error.exit_code), ("record_refused", 1))
         self.assertNotIn(place_core.RUN_REFERENCE, git(self.clone(), "for-each-ref", "--format=%(refname)"))
 
+    def test_pick_places_a_place_git_cannot_read_is_a_local_failure_never_an_absent_object(self):
+        folder, opening = self.first()
+        closing = close(folder, "out.txt", "changed\n")
+        objects = folder / ".git" / "objects"
+        objects.rename(folder / ".git" / "objects-away")
+        error = self.refused(lambda: self.keep("run-1", opening, closing), "git_failed")
+        self.assertEqual((error.refusal.kind, error.exit_code), ("failed", 4))
+        (folder / ".git" / "objects-away").rename(objects)
+        os.rename(folder / ".git", folder / ".git-away")
+        error = self.refused(lambda: self.keep("run-1", opening, closing), "git_failed")
+        self.assertEqual(error.exit_code, 4)
+
     def test_pick_places_git_that_cannot_be_started_in_the_keep_is_exit_4(self):
         folder, opening = self.first()
         closing = close(folder, "out.txt", "changed\n")
@@ -427,7 +439,7 @@ class PreserveTests(Base):
             subprocess_stub.run.side_effect = FileNotFoundError("git")
             error = self.refused(lambda: self.keep("run-1", opening, closing), "git_failed")
         self.assertEqual((error.refusal.kind, error.exit_code), ("failed", 4))  # never read as an absent object
-        with mock.patch.object(place, "place_has_commit", side_effect=OSError("disk")):
+        with mock.patch.object(place, "place_object_check", side_effect=OSError("disk")):
             error = self.refused(lambda: self.keep("run-1", opening, closing), core.LOCAL_FAILURE)
         self.assertEqual(error.exit_code, 4)
 

@@ -105,7 +105,11 @@ def preserve_closing(state: Path, repository: str, request_id: str, opening_comm
     ended = ended_normally(result)
     claimed = core.claims_closing(after)
     try:
-        found = (core.PRESENT if place.place_has_commit(state, request_id, after) else core.ABSENT) if claimed else None
+        found = None
+        if claimed:
+            found = core.object_state(place.place_object_check(state, request_id, after), after)
+            if found is None:
+                raise PickPlacesError(core.local_failure("the place could not say whether it holds the closing commit", after))
         _check(core.check_closing_claim(opening_commit, before, after, ended, found))
         if not claimed:
             return None

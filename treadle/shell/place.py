@@ -26,10 +26,6 @@ class PlaceError(Exception):
         self.refusal = refusal
 
 
-class GitNotRun(PlaceError):
-    """Git could not be started (it is not there, or the folder it was to run in is): nothing was asked of it."""
-
-
 def _ok(result):
     if isinstance(result, core.Refusal):
         raise PlaceError(result)
@@ -45,7 +41,7 @@ def _place_errors(folder: str = core.PLACES):
         raise PlaceError(core.refusal_for(error.refusal, folder)) from error
 
 
-def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None) -> str:
+def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None, stdin: str | None = None) -> str:
     """The one place git is run. The caller's GIT_ variables, global config and hooks are dropped."""
     env = core.git_environment(os.environ, os.devnull)
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -55,13 +51,14 @@ def _git(cwd: str | Path, *args: str, extra: Mapping[str, str] | None = None) ->
             ["git", *core.GIT_OPTIONS, *args],
             cwd=cwd,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if stdin is None else None,
+            input=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
     except OSError as error:  # git is not there, or cwd is
-        raise GitNotRun(core.git_failure(args[0], str(error))) from error
+        raise PlaceError(core.git_failure(args[0], str(error))) from error
     if done.returncode != 0:
         raise PlaceError(core.git_failure(args[0], done.stderr))
     return done.stdout.strip()
@@ -190,19 +187,17 @@ def first_place(state: Path, place_id: str, place: Mapping, items: Path, outcome
     return make_place(state, clone, place_id, commit), commit
 
 
-def place_has_commit(state: Path, place_id: str, commit: str) -> bool:
-    """Does the run's place hold the commit as an object? Git that says no is an answer; git that did not run raises GitNotRun."""
+def place_object_check(state: Path, place_id: str, commit: str) -> str:
+    """Git's one-line answer (`<id> missing`, or `<id> <type> <size>`) to whether the run's place holds the commit.
+
+    A missing object is an answer and exits 0; git that fails (not started, no repository, an unreadable
+    store) raises PlaceError, so a fault in the place is never read as a missing object.
+    """
     _ok(core.check_place_id(place_id))
     _ok(core.check_commit(commit))
     with _open_places(state) as places:  # places must be a real folder, not a link
         folder = places.place(place_id)
-    try:
-        _git(folder, "cat-file", "-e", f"{commit}^{{commit}}")
-    except GitNotRun:
-        raise  # git did not answer: that is no evidence the object is missing
-    except PlaceError:
-        return False
-    return True
+    return _git(folder, "cat-file", "--batch-check", stdin=f"{commit}\n")
 
 
 def keep_closing(state: Path, repository: str, place_id: str, run_id: str, closing: str) -> str:

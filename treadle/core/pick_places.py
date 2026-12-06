@@ -172,6 +172,22 @@ def check_closing_claim(
     return None
 
 
+def object_state(answer: object, commit: object) -> str | None:
+    """PRESENT or ABSENT from git's one-line answer to `cat-file --batch-check` for a commit; None for any other line.
+
+    The answer is `<id> missing`, or `<id> commit <size>` for a commit. Another type or text is not an answer
+    about this commit: the shell reports it as a failure, never as an absent object.
+    """
+    if not isinstance(answer, str):
+        return None
+    words = answer.split(" ")
+    if len(words) < 2 or words[0] != commit:
+        return None
+    if words == [commit, "missing"]:
+        return ABSENT
+    return PRESENT if words[1] == "commit" and len(words) == 3 and words[2].isdigit() else None
+
+
 def claims_closing(record_after: object) -> bool:
     """Does the record name a closing commit (in the form of a commit id) for the shell to look for in the place?"""
     return isinstance(record_after, str) and place.check_commit(record_after) is None
