@@ -12,6 +12,7 @@
     "pick_judge.py",
     "pick_places.py",
     "pick_reach.py",
+    "pick_recovery.py",
     "pick_routing.py",
     "pick_session.py",
     "place.py",
