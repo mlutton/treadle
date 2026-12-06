@@ -59,7 +59,9 @@ def git_root_facts(path: str) -> core.GitFacts | core.Refusal:
         clean = status.stdout.strip() == ""
     if ignored is not None and ignored.returncode == 0:
         ignored_files = tuple(name for name in ignored.stdout.split("\0") if name)
-    return core.GitFacts(probe.stdout.strip(), head, clean, ignored_files)
+    root = probe.stdout.strip()
+    odd = tuple(name for name in (ignored_files or ()) if "/" not in name and path_kind(f"{root}/{name}") != "other")
+    return core.GitFacts(root, head, clean, ignored_files, odd)
 
 
 def _has_shuttle_package(real: str) -> bool:

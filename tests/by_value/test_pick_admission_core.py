@@ -168,6 +168,9 @@ class TheTableTests(unittest.TestCase):
             with self.subTest(counts=path):
                 self.assertTrue(dirty(path))
         self.assertTrue(dirty("notes.txt", "json/__init__.py"))
+        linked = core.GitFacts(OWN, COMMIT_A, True, ("json", "notes.txt"), ("json",))
+        self.assertTrue(core.ignored_code(linked))
+        self.assertFalse(core.ignored_code(core.GitFacts(OWN, COMMIT_A, True, ("notes.txt",), ("json",))))  # a name not ignored is not judged
         self.assertFalse(dirty())
         self.assertIsNone(core.ignored_code(core.GitFacts(OWN, COMMIT_A, True, None)))
         self.assertIsNone(core.ignored_code(core.GitFacts(OWN, COMMIT_A, True)))  # not said is not none ignored

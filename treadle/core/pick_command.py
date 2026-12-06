@@ -140,13 +140,15 @@ class GitFacts:
     """What git said at a folder: its top folder, the commit at HEAD and whether the tree is clean.
 
     Each is None when git could not say. `clean` is whether the tree has no change and no untracked file, ignored
-    files apart; `ignored` the files git ignores there (None when it could not say). A tree is accepted only
+    files apart; `ignored` the files git ignores there (None when it could not say), `not_files` those of them at the top of the
+    checkout that are not plain files (a link or a folder, which a bare name does not show). A tree is accepted only
     when `clean` is True and no ignored file could be loaded as code (`ignored_code`, `_dirty_refusal`)."""
 
     root: str | None
     head: str | None
     clean: bool | None
     ignored: tuple[str, ...] | None = None
+    not_files: tuple[str, ...] = ()
 
 
 def ignored_code(git: GitFacts) -> bool | None:
@@ -157,10 +159,11 @@ def ignored_code(git: GitFacts) -> bool | None:
 
     - an interpreter cache: a `.pyc` file directly in a `__pycache__` folder;
     - anything below a top folder whose name starts with a dot (`.venv`, `.idea`): such a name cannot be imported;
-    - a file at the top whose name has no import suffix (`.py`, `.pyc`, `.so`, `.pyd`, `.pth`, `.zip`, `.egg`,
+    - a plain file at the top (not a link, not a folder) whose name has no import suffix (`.py`, `.pyc`, `.so`, `.pyd`, `.pth`, `.zip`, `.egg`,
       `.whl`, `.pyz`).
 
-    Every other ignored path counts, a folder below the top included: it could be a package or a namespace one."""
+    Interpreter caches are accepted by this rule although a forged one could replace source: Treadle's own
+    launch of Python is to switch caches off or check them (a later ticket's step). Every other ignored path counts, a folder below the top included: it could be a package or a namespace one."""
     if git.ignored is None:
         return None
     for path in git.ignored:
@@ -169,7 +172,7 @@ def ignored_code(git: GitFacts) -> bool | None:
             continue
         if len(parts) >= 2 and parts[0].startswith("."):
             continue
-        if len(parts) == 1 and not parts[0].endswith(IMPORT_SUFFIXES):
+        if len(parts) == 1 and not parts[0].endswith(IMPORT_SUFFIXES) and path not in git.not_files:
             continue
         return True
     return False

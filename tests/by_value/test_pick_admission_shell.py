@@ -238,6 +238,21 @@ class AdmissionTests(Base):
                     target.parent.rmdir()
         self.assertIsInstance(self.admit(), shell.Admitted)
 
+    def test_pick_admission_an_ignored_link_or_folder_at_the_top_with_a_bare_name_is_a_change(self):
+        folder = self.fixture.shuttle
+        (folder / ".git/info/exclude").write_text("json\nlinked\n")
+        package = self.base / "elsewhere"
+        package.mkdir()
+        (package / "__init__.py").write_text("x = 1\n")
+        (folder / "json").symlink_to(package)
+        self.refused(self.admit(), "source_checkout_dirty")
+        (folder / "json").unlink()
+        (folder / "linked").symlink_to(package / "__init__.py")
+        self.refused(self.admit(), "source_checkout_dirty")
+        (folder / "linked").unlink()
+        (folder / "json").write_text("plain\n")
+        self.assertIsInstance(self.admit(), shell.Admitted)
+
     def test_pick_admission_a_listing_git_could_not_give_is_unknown_and_refuses(self):
         real = checkout_facts._git
 
