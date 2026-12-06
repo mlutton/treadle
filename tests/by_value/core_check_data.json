@@ -9,6 +9,7 @@
     "pick_reach.py",
     "pick_session.py",
     "place.py",
+    "pick_ids.py",
     "pick_routing.py",
     "schema.py",
     "shapes.py",
