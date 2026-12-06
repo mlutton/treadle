@@ -34,6 +34,8 @@ This module decides nothing the core could decide.
 import errno
 import fcntl
 import os
+import stat
+from collections.abc import Callable
 from pathlib import Path
 
 from treadle.core import state_folder as core
@@ -277,6 +279,49 @@ class Folder:
             return os.open(name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, mode, dir_fd=self.fd)
         except OSError as error:
             raise StateFolderError(core.failure("cannot_open", name, "opened", error.strerror or error)) from error
+
+    def create_file(self, name: str, data: bytes, mode: int = 0o600) -> None:
+        """Make a new file of this name holding `data`, never replacing or following anything.
+
+        A name that is already there (a link included) raises FileExistsError; any other failure is a StateFolderError."""
+        _ok(core.check_name(name))
+        try:
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode, dir_fd=self.fd)
+        except FileExistsError:
+            raise
+        except OSError as error:
+            raise StateFolderError(core.failure("cannot_open", name, "made", error.strerror or error)) from error
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view) :]
+        except OSError as error:
+            raise StateFolderError(core.failure("cannot_write", name, "written", error.strerror or error)) from error
+        finally:
+            os.close(fd)
+
+    def read_regular(self, name: str, take: Callable[[bytes], bool], block: int = 1 << 16) -> None:
+        """Read a regular file of this folder once, block by block, into `take`, which says by False that reading may stop.
+
+        Nothing is followed and a pipe or device never blocks. What is not read is a StateFolderError whose
+        refusal code says why: `absent`, `linked` (a link at the name), `not_regular`, or `cannot_open`/`cannot_read`."""
+        _ok(core.check_name(name))
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.fd)
+        except OSError as error:
+            code = {errno.ENOENT: "absent", errno.ELOOP: "linked", errno.ENOTDIR: "absent"}.get(error.errno or 0, "cannot_open")
+            raise StateFolderError(core.failure(code, name, "opened", error.strerror or error)) from error
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise StateFolderError(core.failure("not_regular", name, "read", "it is not a regular file"))
+            while True:
+                data = os.read(fd, block)
+                if not data or not take(data):
+                    return
+        except OSError as error:
+            raise StateFolderError(core.failure("cannot_read", name, "read", error.strerror or error)) from error
+        finally:
+            os.close(fd)
 
     def identity_of(self, name: str) -> tuple[int, int] | None:
         """The device and inode of the entry at a name (a link as itself), or None if there is none."""

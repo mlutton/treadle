@@ -17,6 +17,9 @@ carries another than that of the shape sent is not of this call's request.
 The two steps of reading a record: `judge_record` takes the record's bytes and returns what the
 record says plus the kept files it names (`Plan`); the shell reads each of those files once, into
 a `Reading`; `finish` judges those readings against the record's hashes and returns the `Result`.
+A pick's call is guarded by `judge_pick_record` and `finish_pick`, which add the call's identity and the names of the kept
+files to those checks, and by the decisions after "the guard of one pick's call" below (`PickVerdict`).
+
 A record that is not JSON, one of an unknown version, a record of the right version that is not
 the shape this module reads, and a kept file whose hash is not the record's are each raised as
 `RecordRefused`, as is a record of another shape than the one sent; its `kind` says which.
@@ -26,6 +29,8 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+
+from treadle.core import ledger, state_folder
 
 ACCEPTED_RECORD_VERSION = 13
 ACCEPTED_INPUT_VERSION = 2
@@ -47,6 +52,10 @@ KIND_FOR_PURPOSE = {"command": "plain", "role": "statement_in_closing_call", "ju
 # The purposes whose kind expects a statement.
 STATEMENT_PURPOSES = ("role", "judge")
 
+# The ending words Shuttle's contract lists; a record with another is not one this module reads.
+ENDINGS = ("ended_by_itself", "time_limit", "memory_limit", "stopped_from_outside", "asked_for_a_human", "could_not_start", "execution_failed")
+STATEMENT_STATES = ("right_shape", "wrong_shape")
+
 # Shuttle's characters and length for a request id, and a first character that is a letter or digit.
 REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
@@ -58,6 +67,24 @@ UNKNOWN_VERSION = "unknown_version"
 HASH_MISMATCH = "hash_mismatch"
 KEPT_FILE_UNUSABLE = "kept_file_unusable"  # missing, not a plain file, no hash in the record, or too large
 SHAPE_MISMATCH = "shape_mismatch"  # the record's statement shape is not the one sent
+
+# Why a record read for a pick's call was refused; one for each row of the guard's table (`PICK_ROWS`).
+RECORD_TOO_LARGE = "record_too_large"
+REQUEST_ID_DIFFERS = "request_id_differs"
+KIND_DIFFERS = "kind_differs"
+THREAD_DIFFERS = "thread_differs"
+ROUND_DIFFERS = "round_differs"
+REQUEST_RECORD_DIFFERS = "request_record_differs"  # Shuttle's copy of the request names another statement copy than the call's
+EVIDENCE_ESCAPES = "evidence_escapes"
+EVIDENCE_LINKED = "evidence_linked"
+EVIDENCE_NONREGULAR = "evidence_nonregular"
+EVIDENCE_MISSING = "evidence_missing"
+EVIDENCE_UNREADABLE = "evidence_unreadable"
+EVIDENCE_TOO_LARGE = "evidence_too_large"
+EVIDENCE_HASH_DIFFERS = "evidence_hash_differs"
+STATEMENT_ON_OTHER_ENDING = "statement_on_other_ending"
+SHAPE_HASH_DIFFERS = "shape_hash_differs"
+SHAPE_HASH_MISSING = "shape_hash_missing"
 
 
 class RecordRefused(Exception):
@@ -137,6 +164,8 @@ class Wanted:
     sha256: str
     keep: int | None = None  # keep only this many bytes from the end
     limit: int | None = None  # refuse a file longer than this
+    name: str | None = None  # a pick call's guarded read: the file's name in the sent records folder, never `path`
+    parse: bool = True  # a statement is read as JSON; False when the kept file is only to be shown to be the one named
 
 
 @dataclass
@@ -148,6 +177,9 @@ class Plan:
 
 
 NOT_A_PLAIN_FILE = "not_a_plain_file"
+LINKED = "linked"  # the name is a link
+ABSENT = "absent"  # nothing is at the name
+TOO_LARGE = "too_large"  # a read that was given a limit found more than the limit
 
 
 @dataclass(frozen=True)
@@ -160,6 +192,12 @@ class Unreadable:
     def reason(self) -> str:
         if self.problem == NOT_A_PLAIN_FILE:
             return "is not a plain file"
+        if self.problem == LINKED:
+            return "is a link"
+        if self.problem == ABSENT:
+            return "is not there"
+        if self.problem == TOO_LARGE:
+            return "is too large"
         return f"could not be read: {self.problem}"
 
 
@@ -449,13 +487,253 @@ def finish(plan: Plan, readings: "dict[str, Reading | Unreadable]", capped: bool
     tails = []
     for want in plan.wanted:
         kept = _judged(want, readings[want.role])
-        if want.role == "statement":
+        if want.role == "statement" and want.parse:
             statement = _json(kept, "kept statement")
             if not isinstance(statement, dict):
                 raise RecordRefused(MALFORMED, "the kept statement is not an object")
             result.statement = statement
-        else:
+        elif want.role != "statement":
             tails.append(kept.decode("utf-8", errors="replace")[-OUTPUT_CAP:])
     result.output_tail = "".join(tails)[-OUTPUT_CAP:]
     result.stopped_by_cap = capped
     return result
+
+
+# ---- the guard of one pick's call ----
+#
+# The decisions of `run_pick_call` (treadle.shell.shuttle): what a call that was refused or ended is
+# called, the exit the pick takes and what the caller writes in the ledger. The shell gathers facts
+# and hands them to these functions; none of them touches the world.
+
+LOCAL_FAILURE, REFUSED, STOPPED, RECORD_REFUSED, ACCEPTED = "local_failure", "refused", "stopped", "record_refused", "accepted"
+
+# The exit of the pick for a call.
+EXIT_REFUSED_CALL = 1
+EXIT_LOCAL = 4
+EXIT_PENDING = None  # the pick goes on; the caller writes the resulting checkpoint
+
+# What the caller writes in the ledger under a decision.
+LEDGER_RUNNING_ONLY = "running_line_no_outcome"  # the running line if it is already written, and no outcome
+LEDGER_PRIOR_RUNNING_ONLY = "prior_running_line_no_outcome"
+LEDGER_ENDING_AND_OUTCOME = "ending_and_outcome"
+LEDGER_CHECKPOINT = "caller_writes_checkpoint"
+
+# Why a call could not be started.
+REQUEST_OCCUPIED = "request_occupied"
+OUTCOME_OCCUPIED = "outcome_occupied"
+STATEMENT_COPY_OCCUPIED = "statement_copy_occupied"
+FOLDER_UNUSABLE = "folder_unusable"
+PROCESS_NOT_STARTED = "process_not_started"
+NO_RECORD = "no_record"
+CAP_EXPIRED = "cap_expired"
+
+# The record kinds a refusal of a record read for a pick's call can be, in the order of the guard's table.
+PICK_ROWS = (
+    RECORD_TOO_LARGE, RECORD_MISSING, NOT_JSON, UNKNOWN_VERSION, MALFORMED, REQUEST_ID_DIFFERS, KIND_DIFFERS,
+    THREAD_DIFFERS, ROUND_DIFFERS, REQUEST_RECORD_DIFFERS, EVIDENCE_ESCAPES, EVIDENCE_LINKED, EVIDENCE_NONREGULAR,
+    EVIDENCE_MISSING, EVIDENCE_UNREADABLE, EVIDENCE_TOO_LARGE, EVIDENCE_HASH_DIFFERS, STATEMENT_ON_OTHER_ENDING,
+    SHAPE_HASH_DIFFERS, SHAPE_HASH_MISSING,
+)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class PickVerdict:
+    """What the guard says of one call: the decision, the pick's exit (None: the pick goes on), what the
+    caller writes in the ledger, the kind and a line saying why, and the guarded result when there is one."""
+
+    decision: str
+    exit_code: int | None
+    ledger_write: str
+    kind: str | None = None
+    message: str = ""
+    result: Result | None = None
+
+
+def local_failure(kind: str, message: str) -> PickVerdict:
+    """The call was not made, or its process could not be started: exit 4 and no outcome."""
+    ledger_write = LEDGER_PRIOR_RUNNING_ONLY if kind == PROCESS_NOT_STARTED else LEDGER_RUNNING_ONLY
+    return PickVerdict(LOCAL_FAILURE, EXIT_LOCAL, ledger_write, kind, message)
+
+
+def refuse_start(request: bool | None, outcome: bool | None, statement_copy: bool | None) -> PickVerdict | None:
+    """The refusal before launch, or None to go on. Each fact is whether the entry is there; None says it could not be looked at.
+
+    A destination already occupied comes first, in the table's order, then a folder that could not be looked into."""
+    for occupied, kind, what in (
+        (request, REQUEST_OCCUPIED, "the request document"),
+        (outcome, OUTCOME_OCCUPIED, "the outcome record"),
+        (statement_copy, STATEMENT_COPY_OCCUPIED, "the statement copy"),
+    ):
+        if occupied:
+            return local_failure(kind, f"{what} is already there; a request id is used once")
+    if request is None or outcome is None or statement_copy is None:
+        return local_failure(FOLDER_UNUSABLE, "a folder the call needs could not be looked into")
+    return None
+
+
+def records_folder_is_the_calls(call: Call, records_path: str) -> PickVerdict | None:
+    """The records folder handed in must be the one the call's request names."""
+    if str(call.records).rstrip("/") != records_path.rstrip("/"):
+        return local_failure(FOLDER_UNUSABLE, "the records folder handed in is not the one the call names")
+    return None
+
+
+def statement_copy_name(statement_path: str | None, documents_path: str) -> str | None | state_folder.Refusal:
+    """The name of the requested statement copy in the documents folder: None when the call asks for none,
+    a refusal when the path is not a direct child of that folder."""
+    if statement_path is None:
+        return None
+    relative = state_folder.relative_to(documents_path, str(statement_path))
+    if isinstance(relative, state_folder.Refusal):
+        return relative
+    parts = state_folder.parts_of(relative)
+    if isinstance(parts, state_folder.Refusal) or len(parts) != 1:
+        return state_folder.Refusal(state_folder.UNSAFE, "leaves_folder", f"{statement_path!r} is not directly in the documents folder")
+    return parts[0]
+
+
+def no_record_verdict(result: Result, capped: bool) -> PickVerdict:
+    """Shuttle left no record: stopped at the cap, or it returned without one."""
+    if capped:
+        return PickVerdict(STOPPED, EXIT_REFUSED_CALL, LEDGER_ENDING_AND_OUTCOME, CAP_EXPIRED, result.reason_text or "", result)
+    return PickVerdict(REFUSED, EXIT_REFUSED_CALL, LEDGER_ENDING_AND_OUTCOME, NO_RECORD, result.reason_text or "", result)
+
+
+def refused_verdict(refusal: RecordRefused) -> PickVerdict:
+    return PickVerdict(RECORD_REFUSED, EXIT_REFUSED_CALL, LEDGER_ENDING_AND_OUTCOME, refusal.kind, str(refusal))
+
+
+def accepted_verdict(result: Result) -> PickVerdict:
+    return PickVerdict(ACCEPTED, EXIT_PENDING, LEDGER_CHECKPOINT, None, "", result)
+
+
+def record_file_name(named_path: object, sent_records_path: str, expected_name: str) -> str | RecordRefused:
+    """The name of a file a record names, if it is the one expected directly in the sent records folder.
+
+    The path is judged as text, against the folder the request named: it must be that folder, a slash
+    and `expected_name`, with no `.`, `..`, empty part, alias or other folder between. Never opened from here."""
+    if not isinstance(named_path, str) or not named_path.startswith("/"):
+        return RecordRefused(EVIDENCE_ESCAPES, f"the record names {named_path!r}, not an absolute path")
+    folder = sent_records_path.rstrip("/") or "/"
+    if not ledger.is_inside(named_path, folder) or named_path.rstrip("/") == folder:
+        return RecordRefused(EVIDENCE_ESCAPES, "the record names a file outside the records folder sent")
+    relative = named_path[len(folder.rstrip("/")) + 1 :]
+    parts = state_folder.parts_of(relative)
+    if isinstance(parts, state_folder.Refusal) or parts != (expected_name,):
+        return RecordRefused(EVIDENCE_ESCAPES, f"the record names a file other than {expected_name!r} directly in the records folder sent")
+    return expected_name
+
+
+def check_request_record(data: bytes, sent: Call) -> RecordRefused | None:
+    """Shuttle's copy of the request, when there is one: it must name the statement copy the call asked for."""
+    try:
+        record = _json(data, "request record")
+        document = json.loads(record["input"]) if isinstance(record, dict) and isinstance(record.get("input"), str) else None
+    except (RecordRefused, ValueError, RecursionError):
+        document = None
+    if not isinstance(document, dict):
+        return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request is not one this module reads")
+    asked = None if sent.statement_path is None else str(sent.statement_path)
+    if document.get("statement_location") != asked:
+        return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request names another statement copy than the call's")
+    return None
+
+
+def request_record_unreadable(copy: Unreadable) -> RecordRefused | None:
+    """Shuttle's copy of the request, not read: nothing there is no copy to check; anything else there (a link, a folder, a pipe, too large, unreadable) is refused."""
+    if copy.problem == ABSENT:
+        return None
+    return RecordRefused(REQUEST_RECORD_DIFFERS, f"Shuttle's copy of the request {copy.reason}")
+
+
+def _identity_refusal(header: dict, sent: Call) -> RecordRefused | None:
+    for name, expected, kind in (
+        ("request_id", sent.request_id, REQUEST_ID_DIFFERS),
+        ("kind", KIND_FOR_PURPOSE.get(sent.purpose), KIND_DIFFERS),
+        ("thread", sent.thread, THREAD_DIFFERS),
+        ("round", sent.round, ROUND_DIFFERS),
+    ):
+        found = header.get(name)
+        if type(found) is not type(expected) or found != expected:
+            return RecordRefused(kind, f"the record's {name} is not the call's")
+    return None
+
+
+def judge_pick_record(data: bytes, record_path: str, sent: Call) -> Plan:
+    """Judge the bytes of the record of a call this pick sent: `judge_record`'s checks, then the call's identity,
+    then the names of the kept files. The kept files are read by the shell and judged by `finish_pick`.
+
+    Raises `RecordRefused` in the order of the guard's table. The kept files are wanted by their expected
+    names in the sent records folder (`Wanted.name`), never by a path in the record."""
+    if len(data) > RECORD_CAP:
+        raise RecordRefused(RECORD_TOO_LARGE, "the record is too large")
+    plan = judge_record(data, record_path)
+    record = _json(data, "record")
+    refusal = _identity_refusal(record["header"], sent)
+    if refusal:
+        raise refusal
+    executor = _group(record["receipt"], "executor")
+    location = _pair(executor, "statement_location", (str,), "executor")
+    state = plan.result.statement_state
+    if plan.result.ending not in ENDINGS:
+        raise RecordRefused(MALFORMED, f"the record's ending {plan.result.ending!r} is not one of Shuttle's")
+    if state is not None and state not in STATEMENT_STATES:
+        raise RecordRefused(MALFORMED, f"the record's statement state {state!r} is not one of Shuttle's")
+    if state is None and location is not None:
+        raise RecordRefused(MALFORMED, "the record names a kept statement but gives no statement state")
+    if state is not None and sent.statement_shape is None:
+        raise RecordRefused(MALFORMED, "the record has a statement for a call that sent no statement shape")
+    wanted = []
+    for want in plan.wanted:
+        if want.role != "statement":
+            wanted.append(_named(want, sent, f"{sent.request_id}.{want.role.replace(' ', '-')}.kept"))
+    if location is not None:
+        if plan.result.statement_sha256 is None:
+            raise RecordRefused(MALFORMED, "the record names a kept statement but gives no hash for it")
+        statement = Wanted("statement", location, plan.result.statement_sha256, limit=STATEMENT_CAP, parse=plan.result.statement_state == "right_shape")
+        wanted.append(_named(statement, sent, f"{sent.request_id}.statement.kept"))
+    elif plan.result.statement_state == "right_shape":
+        raise RecordRefused(MALFORMED, "the record has a statement of the right shape but no kept file")
+    return Plan(plan.result, tuple(wanted))
+
+
+def _named(want: Wanted, sent: Call, expected: str) -> Wanted:
+    name = record_file_name(want.path, str(sent.records), expected)
+    if isinstance(name, RecordRefused):
+        raise name
+    return Wanted(want.role, want.path, want.sha256, want.keep, want.limit, name, want.parse)
+
+
+def _evidence_refusal(want: Wanted, reading: "Reading | Unreadable") -> RecordRefused | None:
+    if isinstance(reading, Unreadable):
+        kind = {LINKED: EVIDENCE_LINKED, NOT_A_PLAIN_FILE: EVIDENCE_NONREGULAR, ABSENT: EVIDENCE_MISSING, TOO_LARGE: EVIDENCE_TOO_LARGE}.get(reading.problem, EVIDENCE_UNREADABLE)
+        return RecordRefused(kind, f"the kept {want.role} {reading.reason}")
+    if reading.too_large:
+        return RecordRefused(EVIDENCE_TOO_LARGE, f"the kept {want.role} is too large")
+    if not want.sha256 or reading.sha256 != want.sha256:
+        return RecordRefused(EVIDENCE_HASH_DIFFERS, f"the kept {want.role}'s hash is not the record's")
+    return None
+
+
+def finish_pick(plan: Plan, readings: "dict[str, Reading | Unreadable]", sent: Call, capped: bool = False) -> Result:
+    """Judge the kept files and the statement facts of a pick's call; returns the guarded result.
+
+    Raises `RecordRefused` for the first row of the table that matches (`PICK_ROWS`): the worst problem of
+    the kept files, in the table's order, then the statement rules."""
+    problems = [(PICK_ROWS.index(r.kind), r) for want in plan.wanted if (r := _evidence_refusal(want, readings[want.role]))]
+    if problems:
+        raise sorted(problems, key=lambda found: found[0])[0][1]
+    result = plan.result
+    shaped = sent.statement_shape is not None
+    expected = shape_hash(sent.statement_shape) if shaped else None
+    left = any(w.role == "statement" for w in plan.wanted) or result.statement_state in ("right_shape", "wrong_shape")
+    got = result.statement_shape_hash
+    if shaped and result.ending != "ended_by_itself" and left:
+        raise RecordRefused(STATEMENT_ON_OTHER_ENDING, "the call did not end by itself, and left a statement")
+    if got is not None and got != expected:
+        raise RecordRefused(SHAPE_HASH_DIFFERS, "the record's statement shape is not the one sent")
+    if shaped and result.ending == "ended_by_itself" and got is None:
+        raise RecordRefused(SHAPE_HASH_MISSING, "the call ended by itself but the record has no hash of the statement shape")
+    if result.statement_state == "right_shape" and got is None:
+        raise RecordRefused(MALFORMED, "the record has a statement of the right shape but no hash of that shape")
+    return finish(plan, readings, capped)

@@ -5,7 +5,7 @@ repository root, on a Linux machine where Shuttle's run form works:
 
     SHUTTLE_CHECKOUT=<a clean Shuttle checkout> python3 tests/data/shuttle/make_records.py
 
-Each set is one call made by `treadle.shell.shuttle.run` through Shuttle's command driver, on a
+Each set is one call made by `treadle.shell.shuttle.run_pick_call` through Shuttle's command driver, on a
 stand-in program written here into a temporary folder: no vendor tool and no model is started. The
 sets are replaced; a call that does not end as its set is meant to stops the script before that
 set is touched. A record is saved as Shuttle wrote it but for three substitutions: the records
@@ -26,7 +26,7 @@ DATA = Path(__file__).resolve().parent
 ROOT = DATA.parents[2]
 sys.path.insert(0, str(ROOT))
 
-from treadle.shell import shuttle  # noqa: E402
+from treadle.shell import shuttle, state_folder  # noqa: E402
 
 SHAPES = DATA.parent / "shuttle-contract/samples/shapes"
 REFERENCES = ("roles-builder-how-to-hand-back", "roles-builder-what-a-builder-does", "models-stand-in-wording")
@@ -103,7 +103,7 @@ def make(name: str, request_id: str, purpose: str, work: Path, checkout: Path) -
             references.append(shuttle.make_reference(reference, file))
         more = dict(
             instruction="Do the work.",
-            statement_path=kept / "statement.json",
+            statement_path=folder / "documents" / "statement.json",
             statement_shape=shape(shape_name),
             references=tuple(references),
             visible=(folder / "bin",),
@@ -120,7 +120,12 @@ def make(name: str, request_id: str, purpose: str, work: Path, checkout: Path) -
         records=records,
         **more,
     )
-    result = shuttle.run(call, checkout, folder / "documents")
+    (folder / "documents").mkdir(exist_ok=True)
+    with state_folder.open_state(records) as records_folder, state_folder.open_state(folder / "documents") as documents:
+        verdict = shuttle.run_pick_call(call, checkout, records_folder, documents)
+    if verdict.result is None:
+        sys.exit(f"{name}: the call was not accepted: {verdict.kind}: {verdict.message}")
+    result = verdict.result
     print(name, result.ending, result.reason, result.exit_code, result.statement_state)
     seen = (result.ending, result.exit_code, result.statement_state)
     if seen != EXPECTED[name]:

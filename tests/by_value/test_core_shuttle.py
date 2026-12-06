@@ -453,5 +453,64 @@ class TheCap(unittest.TestCase):
         self.assertEqual(len(core.no_record(False, False, 3, "x" * 1000).reason_text), 300)
 
 
+def head(verdict: core.PickVerdict) -> tuple:
+    return verdict.decision, verdict.exit_code, verdict.ledger_write, verdict.kind
+
+
+class PickGuardDecisions(unittest.TestCase):
+    """The pick call guard's decisions, by value."""
+
+    def test_pick_call_start_the_first_row_that_matches_wins(self):
+        self.assertIsNone(core.refuse_start(False, False, False))
+        self.assertEqual(core.refuse_start(True, True, True).kind, core.REQUEST_OCCUPIED)
+        self.assertEqual(core.refuse_start(None, True, False).kind, core.OUTCOME_OCCUPIED)
+        self.assertEqual(core.refuse_start(False, False, True).kind, core.STATEMENT_COPY_OCCUPIED)
+        self.assertEqual(core.refuse_start(False, None, True).kind, core.STATEMENT_COPY_OCCUPIED)
+        for facts in ((None, False, False), (False, None, False), (False, False, None)):
+            verdict = core.refuse_start(*facts)
+            self.assertEqual((verdict.kind, verdict.decision, verdict.exit_code), (core.FOLDER_UNUSABLE, core.LOCAL_FAILURE, 4))
+
+    def test_pick_call_start_the_process_that_cannot_start_leaves_the_prior_running_line(self):
+        verdict = core.local_failure(core.PROCESS_NOT_STARTED, "no")
+        self.assertEqual((verdict.exit_code, verdict.ledger_write), (4, core.LEDGER_PRIOR_RUNNING_ONLY))
+        self.assertEqual(core.local_failure(core.REQUEST_OCCUPIED, "no").ledger_write, core.LEDGER_RUNNING_ONLY)
+
+    def test_pick_call_start_the_statement_copy_is_a_direct_child_of_the_documents_folder(self):
+        self.assertIsNone(core.statement_copy_name(None, "/docs"))
+        self.assertEqual(core.statement_copy_name("/docs/s.json", "/docs/"), "s.json")
+        for path in ("/docs/a/s.json", "/elsewhere/s.json", "/docs/../s.json", "/docs"):
+            self.assertIsInstance(core.statement_copy_name(path, "/docs"), core.state_folder.Refusal, path)
+
+    def test_pick_call_record_the_name_of_a_kept_file_is_the_expected_direct_child(self):
+        ok = "/records/x.statement.kept"
+        self.assertEqual(core.record_file_name(ok, "/records", "x.statement.kept"), "x.statement.kept")
+        self.assertEqual(core.record_file_name(ok, "/records/", "x.statement.kept"), "x.statement.kept")
+        for named in (None, 7, "x.statement.kept", "/other/x.statement.kept", "/records/../records/x.statement.kept", "/records/./x.statement.kept",
+                      "/records//x.statement.kept", "/records/sub/x.statement.kept", "/records/y.statement.kept", "/records", "/records/", "/recordsx/x.statement.kept"):
+            refused = core.record_file_name(named, "/records", "x.statement.kept")
+            self.assertIsInstance(refused, core.RecordRefused, named)
+            self.assertEqual(refused.kind, core.EVIDENCE_ESCAPES)
+
+    def test_pick_call_record_the_decisions_and_exits_of_the_table(self):
+        result = core.Result(ending="no_record", reason_text="why")
+        self.assertEqual(head(core.no_record_verdict(result, False)), (core.REFUSED, 1, core.LEDGER_ENDING_AND_OUTCOME, core.NO_RECORD))
+        self.assertEqual(head(core.no_record_verdict(result, True)), (core.STOPPED, 1, core.LEDGER_ENDING_AND_OUTCOME, core.CAP_EXPIRED))
+        self.assertEqual(head(core.refused_verdict(core.RecordRefused(core.NOT_JSON, "x"))), (core.RECORD_REFUSED, 1, core.LEDGER_ENDING_AND_OUTCOME, core.NOT_JSON))
+        self.assertEqual(head(core.accepted_verdict(result)), (core.ACCEPTED, None, core.LEDGER_CHECKPOINT, None))
+
+    def test_pick_call_record_every_refusal_of_a_record_is_a_row_of_the_table(self):
+        self.assertEqual(len(set(core.PICK_ROWS)), len(core.PICK_ROWS))
+
+    def test_pick_call_record_the_request_records_statement_copy_must_be_the_calls(self):
+        call = a_call(statement_path="/docs/s.json")
+        text = lambda document: json.dumps({"header": {}, "input": json.dumps(document)}).encode()
+        self.assertIsNone(core.check_request_record(text({"statement_location": "/docs/s.json"}), call))
+        self.assertEqual(core.check_request_record(text({"statement_location": "/x"}), call).kind, core.REQUEST_RECORD_DIFFERS)
+        self.assertEqual(core.check_request_record(text({}), call).kind, core.REQUEST_RECORD_DIFFERS)
+        self.assertIsNone(core.check_request_record(text({}), a_call()))
+        for bad in (b"[", json.dumps({"input": "["}).encode(), json.dumps({"input": 3}).encode()):
+            self.assertEqual(core.check_request_record(bad, call).kind, core.REQUEST_RECORD_DIFFERS)
+
+
 if __name__ == "__main__":
     unittest.main()
