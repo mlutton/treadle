@@ -6,6 +6,7 @@
     "inflight.py",
     "ledger.py",
     "pick_reach.py",
+    "pick_judge.py",
     "pick_session.py",
     "place.py",
     "pick_routing.py",
