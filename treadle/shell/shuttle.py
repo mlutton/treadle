@@ -222,7 +222,7 @@ def read_pick_record(call: Call, records: Folder, capped: bool, cap: float, stan
 
     try:
         plan = core.judge_pick_record(data, record_path, call)
-        shown.insert(0, inventory.outcome_record_kept(name, data, True))
+        shown.insert(0, inventory.outcome_record_kept(name, data))
         refusal = core.check_request_record(copy, call) if isinstance(copy, bytes) else core.request_record_unreadable(copy)
         if refusal:
             raise refusal

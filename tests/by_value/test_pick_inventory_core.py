@@ -233,9 +233,8 @@ class Evidence(unittest.TestCase):
     def test_pick_call_inventory_a_request_record_must_name_the_statement_copy_the_call_asked_for(self):
         self.assertIsNone(inv.request_record_kept("n", self.record(self.header(), {"statement_location": "/elsewhere"}), self.REQUEST))
 
-    def test_pick_call_inventory_the_outcome_record_only_when_judged(self):
-        self.assertEqual(inv.outcome_record_kept("o", b"rec", True), core.Kept(core.RECORDS, "o", core.sha256_bytes(b"rec")))
-        self.assertIsNone(inv.outcome_record_kept("o", b"rec", False))
+    def test_pick_call_inventory_the_outcome_record_entry(self):
+        self.assertEqual(inv.outcome_record_kept("o", b"rec"), core.Kept(core.RECORDS, "o", core.sha256_bytes(b"rec")))
 
 
 if __name__ == "__main__":

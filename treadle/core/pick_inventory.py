@@ -150,9 +150,9 @@ def request_record_kept(name: str, found: "bytes | shuttle.Unreadable", sent: sh
     return None
 
 
-def outcome_record_kept(name: str, data: bytes, judged: bool) -> Kept | None:
-    """The outcome record, when the guard judged it (accepted version, this call's identity and shape)."""
-    return Kept(RECORDS, name, shuttle.sha256_bytes(data)) if judged else None
+def outcome_record_kept(name: str, data: bytes) -> Kept:
+    """The outcome record, once the guard has judged it (accepted version, this call's identity and shape)."""
+    return Kept(RECORDS, name, shuttle.sha256_bytes(data))
 
 
 def kept_files_kept(wanted: Sequence[shuttle.Wanted], readings: "dict[str, shuttle.Reading | shuttle.Unreadable]") -> tuple[Kept, ...]:
