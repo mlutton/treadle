@@ -250,12 +250,12 @@ def recheck_reach(plan: Plan, found: PathFacts) -> Refusal | None:
     A fact that cannot be read again (the root, a component, the script) refuses as "cannot be
     rechecked"; a fact that reads differently (a folder made another folder, a component that became a
     link or went missing) refuses as "changed"."""
-    unreadable = found.root is None or any(c.kind == UNREADABLE for walk in found.walks for c in walk.components)
+    unreadable = (plan.root is not None and found.root is None) or any(c.kind == UNREADABLE for walk in found.walks for c in walk.components)
     if plan.script is not None:
         unreadable = unreadable or found.script is None or found.script.kind == UNREADABLE
     if unreadable or len(found.walks) != len(plan.walks):
         return _refuse(LOCAL_EXIT, "reach_not_rechecked", f"the folders approved for the run under {plan.item_root!r} could not be read again before the launch; the run was not started, and the prior committed state stays")
-    if found.root != plan.root or found.walks != plan.walks or (plan.script is not None and found.script != plan.script):
+    if (plan.root is not None and found.root != plan.root) or found.walks != plan.walks or (plan.script is not None and found.script != plan.script):
         return _refuse(LOCAL_EXIT, "reach_changed", f"a folder or the script approved for the run under {plan.item_root!r} is not the one that was checked; the run was not started, and the prior committed state stays")
     return None
 
