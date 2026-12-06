@@ -328,7 +328,7 @@ def a_call(**more) -> core.Call:
 
 def request_header(**change) -> dict:
     """A request record's header that matches `a_call()`, with `change` applied."""
-    header = {"record_type": "request", "record_version": 13, "request_id": "item-r01", "kind": "plain", "thread": "item", "round": 1}
+    header = {"record_type": "request", "record_version": core.ACCEPTED_RECORD_VERSION, "request_id": "item-r01", "kind": "plain", "thread": "item", "round": 1}
     header.update(change)
     return header
 
@@ -517,7 +517,7 @@ class PickGuardDecisions(unittest.TestCase):
 
     def test_pick_call_record_the_request_records_statement_copy_must_be_the_calls(self):
         call = a_call(statement_path="/docs/s.json")
-        text = lambda document: request_copy(document)
+        text = request_copy
         self.assertIsNone(core.check_request_record(text({"statement_location": "/docs/s.json"}), call))
         self.assertEqual(core.check_request_record(text({"statement_location": "/x"}), call).kind, core.REQUEST_RECORD_DIFFERS)
         self.assertEqual(core.check_request_record(text({}), call).kind, core.REQUEST_RECORD_DIFFERS)

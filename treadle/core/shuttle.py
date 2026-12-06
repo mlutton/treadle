@@ -685,9 +685,9 @@ def check_request_record(data: bytes, sent: Call) -> RecordRefused | None:
     version = header.get("record_version")
     if type(version) is not int or version != ACCEPTED_RECORD_VERSION:
         return RecordRefused(REQUEST_RECORD_DIFFERS, "Shuttle's copy of the request is not of the accepted version")
-    identity = _identity_refusal(header, sent)
-    if identity:
-        return RecordRefused(REQUEST_RECORD_DIFFERS, f"Shuttle's copy of the request: {identity}")
+    refusal = _identity_refusal(header, sent)
+    if refusal:
+        return RecordRefused(REQUEST_RECORD_DIFFERS, f"Shuttle's copy of the request: {refusal}")
     try:
         document = json.loads(record["input"]) if isinstance(record.get("input"), str) else None
     except (ValueError, RecursionError):

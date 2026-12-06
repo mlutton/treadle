@@ -474,7 +474,7 @@ class PickCall(TempCase):
         self.assertEqual(self.read(self.role_call()).decision, core.ACCEPTED)
 
     def request_header(self, **change) -> dict:
-        header = {"record_type": "request", "record_version": 13, "request_id": "slugify-r04", "kind": "statement_in_closing_call", "thread": "slugify", "round": 1}
+        header = {"record_type": "request", "record_version": core.ACCEPTED_RECORD_VERSION, "request_id": "slugify-r04", "kind": "statement_in_closing_call", "thread": "slugify", "round": 1}
         header.update(change)
         return header
 
