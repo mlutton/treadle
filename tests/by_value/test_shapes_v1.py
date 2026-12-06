@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from treadle.core import shapes
+from treadle.core import shuttle as core_shuttle
 from treadle.shell import schema
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -294,6 +295,22 @@ class OutcomeShape(unittest.TestCase):
     def test_minimal_and_full(self):
         self.assertEqual(outcome_problems(OUTCOME), [])
         self.assertEqual(outcome_problems(full_outcome()), [])
+
+    def test_the_accepted_record_version_is_the_one_shuttle_accepts(self):
+        attempt = next(f for f in schema.load_schema("outcome/1")["fields"] if f["name"] == "attempt")
+        constant = next(f for f in attempt["fields"] if f["name"] == "record_version_accepted")
+        self.assertEqual(constant["value"], core_shuttle.ACCEPTED_RECORD_VERSION)
+        self.assertEqual(OUTCOME["attempt"]["record_version_accepted"], core_shuttle.ACCEPTED_RECORD_VERSION)
+
+    def test_record_version_accepted_takes_only_integer_13(self):
+        path = ["attempt", "record_version_accepted"]
+        self.assertEqual(outcome_problems(put(OUTCOME, path, 13)), [])
+        for bad in (12, 13.0, True, 14, 0, "13", None):
+            with self.subTest(value=bad):
+                self.assertEqual(len(outcome_problems(put(OUTCOME, path, bad))), 1)
+        missing = copy.deepcopy(OUTCOME)
+        del missing["attempt"][path[1]]
+        self.assertEqual(len(outcome_problems(missing)), 1)
 
     def test_every_ending_and_reason_and_verdict_and_phase_and_source(self):
         for ending in ("pass", "fix", "reshape", "facts_not_met", "step_failed", "stopped", "refused", "record_refused"):
