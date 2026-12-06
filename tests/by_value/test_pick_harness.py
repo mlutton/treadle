@@ -200,7 +200,7 @@ class TheStandIn(Base):
             time_limit_seconds=30, changes_to_place=False, records=str(records), instruction="Judge.",
             references=references, statement_path=str(documents / "statement.json"), statement_shape=SHAPE,
         )
-        with mock.patch.dict(os.environ, fixture.environ), state_folder.open_state(records) as r, state_folder.open_state(documents) as d:
+        with mock.patch.dict(os.environ, fixture.environ, clear=True), state_folder.open_state(records) as r, state_folder.open_state(documents) as d:
             verdict = shuttle.run_pick_call(call, fixture.shuttle, r, d)
         self.assertEqual((verdict.decision, verdict.kind, verdict.message), ("accepted", None, ""))
         result = verdict.result
@@ -271,6 +271,49 @@ class TheStandIn(Base):
             else:
                 self.assertEqual(execution["fingerprint_after"]["value"], before)
                 self.assertFalse((place / "built.txt").exists())
+
+    def test_a_hook_in_the_place_does_not_run_and_the_counts_are_the_commits(self):
+        fixture = self.fixture([entry(change_place=True), entry(change_place=True)])
+        place = self.place()
+        marker = self.root / "hook-ran"
+        hook = place / ".git/hooks/post-commit"
+        hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        hook.chmod(0o755)
+        document = self.document(place)
+        self.assertEqual(self.run_stand_in(fixture, document)[0], 0)
+        self.assertFalse(marker.exists())
+        counts = json.loads((self.records(document) / "item-r01.outcome.json").read_text())["receipt"]["execution"]
+        self.assertEqual((counts["files_added"]["value"], counts["files_changed"]["value"]), (1, 0))
+        # built.txt is now tracked with other content: the next closing commit changes it
+        (place / "built.txt").write_text("other\n")
+        git(place, "commit", "-qam", "other")
+        second = self.document(place, "item-r02")
+        self.assertEqual(self.run_stand_in(fixture, second)[0], 0)
+        counts = json.loads((self.records(second) / "item-r02.outcome.json").read_text())["receipt"]["execution"]
+        self.assertEqual((counts["files_added"]["value"], counts["files_changed"]["value"]), (0, 1))
+
+    def test_a_place_with_uncommitted_changes_is_refused_for_a_changing_run(self):
+        fixture = self.fixture([entry(change_place=True), entry(change_place=True)])
+        place = self.place()
+        (place / "built.txt").write_text("untracked\n")
+        first = self.document(place)
+        code, _, err = self.run_stand_in(fixture, first)
+        self.assertEqual((code, len(err.strip().splitlines())), (2, 1))
+        (place / "built.txt").unlink()
+        (place / "file.txt").write_text("staged\n")
+        git(place, "add", "file.txt")
+        self.assertEqual(self.run_stand_in(fixture, first)[0], 2)
+        self.assertEqual(list(self.records(first).iterdir()), [])
+
+    def test_a_wait_run_is_refused_when_a_marker_is_already_beside_the_request(self):
+        fixture = self.fixture([entry(mode="wait"), entry(mode="wait")])
+        place = self.place()
+        for marker in ("continue", "waiting"):
+            document = self.document(place, f"item-{marker}")
+            (document.parent / marker).write_bytes(b"")
+            code, _, err = self.run_stand_in(fixture, document)
+            self.assertEqual((code, len(err.strip().splitlines())), (2, 1), marker)
+            self.assertEqual(list(self.records(document).iterdir()), [])
 
     def test_the_pinned_sample_decides_the_ending(self):
         fixture = self.fixture([entry(sample="time-limit", exit_code=None)])

@@ -35,8 +35,9 @@ Exits:
      the entry's `exit_code`, so it may differ)
 * 2  refused before anything was written in the records folder: wrong argv, a scenario or entry
      that is not valid, a request that is not valid or whose executor is not `command`, a place
-     that is not a Git repository or already holds `built.txt` as it would be written, or a
-     record that is already there. One line on standard error says which.
+     that is not a Git repository, holds uncommitted changes when `change_place` is true or already
+     holds `built.txt` as it would be written, a `waiting` or `continue` file already beside the
+     request in `wait` mode, or a record that is already there. One line on standard error says which.
 * 3  the wait for `continue` ran out. One line on standard error.
 
 The decisions are the pure functions at the top (`validate_scenario`, `validate_request`,
@@ -61,6 +62,8 @@ COUNT_FILE = "shuttle-run-count"
 WAIT_SECONDS = 30
 EXIT_REFUSED, EXIT_TIMED_OUT = 2, 3
 BUILT = b"built\n"
+# The same options Treadle gives its own Git calls: no hooks, no signing, no file-system monitor.
+GIT_OPTIONS = ("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false")
 
 
 class Refused(Exception):
@@ -137,6 +140,12 @@ def _pair(value: object) -> dict:
     return {"state": "none", "value": None} if value is None else {"state": "value", "value": value}
 
 
+def count_changes(name_status: str) -> tuple[int, int]:
+    """The files added and changed, from the lines of `git diff --name-status`; a kind of line not known is not counted."""
+    kinds = [line.split("\t", 1)[0] for line in name_status.splitlines() if line]
+    return kinds.count("A"), kinds.count("M")
+
+
 def kept_names(request_id: str) -> dict[str, str]:
     return {
         "standard_output": f"{request_id}.standard-output.kept",
@@ -186,7 +195,7 @@ def git_environment(environ: "dict[str, str]") -> dict[str, str]:
     """The environment for this stand-in's own Git calls: no GIT_ variable of the caller's, no config, a fixture identity."""
     env = {k: v for k, v in environ.items() if not k.startswith("GIT_")}
     env.update(
-        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_CONFIG_NOSYSTEM="1", GIT_ATTR_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
         GIT_AUTHOR_NAME="fixture", GIT_AUTHOR_EMAIL="fixture@invalid",
         GIT_COMMITTER_NAME="fixture", GIT_COMMITTER_EMAIL="fixture@invalid",
     )
@@ -194,7 +203,7 @@ def git_environment(environ: "dict[str, str]") -> dict[str, str]:
 
 
 def _git(place: Path, environ: dict, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=place, env=environ, capture_output=True, text=True)
+    result = subprocess.run(["git", *GIT_OPTIONS, *args], cwd=place, env=environ, capture_output=True, text=True)
     if result.returncode != 0:
         message = (result.stderr.strip().splitlines() or ["no message"])[0]
         raise Refused(f"git {args[0]} failed in the place: {message}")
@@ -246,14 +255,12 @@ def _carry_out(entry: dict, request: dict, template: dict, document: Path, envir
             return EXIT_TIMED_OUT
     git = git_environment(environ)
     before = _git(place, git, "rev-parse", "HEAD")
-    change = (0, 0)
     if entry["change_place"]:
-        built = place / "built.txt"
-        change = (0, 1) if built.exists() else (1, 0)
-        built.write_bytes(BUILT)
+        (place / "built.txt").write_bytes(BUILT)
         _git(place, git, "add", "built.txt")
         _git(place, git, "commit", "-q", "-m", "closing")
     after = _git(place, git, "rev-parse", "HEAD")
+    change = count_changes(_git(place, git, "diff", "--name-status", before, after))
     record, kept = build_record(template, request, entry, before, after, change)
     for name, data in kept.items():
         _write_new(folder / name, data)
@@ -269,16 +276,21 @@ def _write_new(path: Path, data: bytes) -> None:
         raise Refused(f"cannot write {path.name} in the records folder: {type(error).__name__}") from error
 
 
-def _check_before_writing(entry: dict, request: dict, place: Path, environ: dict) -> None:
+def _check_before_writing(entry: dict, request: dict, document: Path, place: Path, environ: dict) -> None:
     folder = Path(request["records_location"])
     if not folder.is_dir():
         raise Refused("the request's records_location is not a folder")
     if not place.is_dir():
         raise Refused("the request's place is not a folder")
     if entry["mode"] in ("record", "wait"):
-        _git(place, git_environment(environ), "rev-parse", "HEAD")
+        git = git_environment(environ)
+        _git(place, git, "rev-parse", "HEAD")
+        if entry["change_place"] and _git(place, git, "status", "--porcelain"):
+            raise Refused("the place has changes that are not committed, so the closing commit would not be the stand-in's alone")
         if entry["change_place"] and (place / "built.txt").exists() and (place / "built.txt").read_bytes() == BUILT:
             raise Refused("the place already holds built.txt as it would be written, so no new commit can be made")
+    if entry["mode"] == "wait" and any((Path(document).parent / marker).exists() for marker in ("waiting", "continue")):
+        raise Refused("a 'waiting' or 'continue' file is already beside the request")
     if entry["mode"] != "no-record":
         names = [f"{request['request_id']}.outcome.json", *kept_names(request["request_id"]).values()]
         if any((folder / name).exists() or (folder / name).is_symlink() for name in names):
@@ -311,7 +323,7 @@ def main(argv: list[str], environ: "dict[str, str]") -> int:
             raise Refused(f"the scenario has no entry for run {ordinal}")
         entry = scenario[ordinal - 1]
         place = Path(request["place"])
-        _check_before_writing(entry, request, place, environ)
+        _check_before_writing(entry, request, document, place, environ)
         template = _read_json(samples / f"{entry['sample']}.json", "the sample")
         (scenario_path.parent / COUNT_FILE).write_text(f"{ordinal}\n", encoding="ascii")
         return _carry_out(entry, request, template, document, environ, place)
