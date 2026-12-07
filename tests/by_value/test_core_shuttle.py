@@ -132,6 +132,37 @@ class ReadRealRecords(unittest.TestCase):
         self.assertFalse(judge(*SETS["plain-exit-0"]).stopped_by_cap)
 
 
+class EverythingStopped(Refused):
+    """The record's `ending.everything_stopped` reaches the result: true, false, no value, and a field that is not a Boolean."""
+
+    def stopped_as(self, pair):
+        return judge(*edited("plain-exit-0", lambda d: d["receipt"]["ending"].update(everything_stopped=pair))).everything_stopped
+
+    def test_a_saved_record_says_everything_stopped(self):
+        self.assertIs(judge(*SETS["plain-exit-0"]).everything_stopped, True)
+
+    def test_true_and_false_are_told_apart(self):
+        self.assertIs(self.stopped_as({"state": "value", "value": True}), True)
+        self.assertIs(self.stopped_as({"state": "value", "value": False}), False)
+
+    def test_a_field_with_no_value_is_none(self):
+        self.assertIsNone(self.stopped_as({"state": "none", "value": None}))
+
+    def test_a_record_without_the_field_gives_none(self):
+        self.assertIsNone(judge(*edited("plain-exit-0", lambda d: d["receipt"]["ending"].pop("everything_stopped"))).everything_stopped)
+
+    def test_a_value_that_is_not_a_boolean_is_malformed(self):
+        for value in ("true", 1, None, {"x": 1}):
+            self.refused(core.MALFORMED, *edited("plain-exit-0", lambda d, v=value: d["receipt"]["ending"].update(everything_stopped={"state": "value", "value": v})))
+
+    def test_a_field_not_in_the_pair_form_is_malformed(self):
+        for pair in (True, "x", {"state": "value"}, {"value": True}):
+            self.refused(core.MALFORMED, *edited("plain-exit-0", lambda d, p=pair: d["receipt"]["ending"].update(everything_stopped=p)))
+
+    def test_a_result_built_by_hand_has_none_so_older_callers_keep_working(self):
+        self.assertIsNone(core.Result(ending="no_record").everything_stopped)
+
+
 class RefusedRecords(Refused):
     def test_not_json(self):
         for data in (b"", b"{", b"not json at all", b"\xff"):

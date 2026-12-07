@@ -158,6 +158,7 @@ class Result:
     statement: dict | None = None  # parsed from the kept copy, only after its hash matched the record
     output_tail: str = ""
     stopped_by_cap: bool = False  # Treadle stopped Shuttle at the cap; the record, if any, is what Shuttle left
+    everything_stopped: bool | None = None  # the record's `ending.everything_stopped`: True or False as it says, None when it gives no value
 
 
 def ended_normally(result: Result) -> bool:
@@ -469,6 +470,7 @@ def judge_record(data: bytes, record_path: str | None = None, sent: Call | None 
         ending=ending_word,
         reason=_pair(ending, "reason", (str,), "ending"),
         reason_text=_pair(ending, "reason_text", (str,), "ending"),
+        everything_stopped=_pair(ending, "everything_stopped", (bool,), "ending") if "everything_stopped" in ending else None,
         exit_code=_pair(execution, "exit_code", (int,), "execution"),
         commit_before=_pair(execution, "fingerprint_before", (str,), "execution"),
         commit_after=_pair(execution, "fingerprint_after", (str,), "execution"),
