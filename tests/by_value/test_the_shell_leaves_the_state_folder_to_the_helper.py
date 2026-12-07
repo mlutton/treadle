@@ -125,7 +125,7 @@ ALLOWED_IMPORTS = {
     "json": "documents as text",
     "pwd": "the account's home folder, from the system's record",
     "secrets": "drawing the random suffix of a pick id: it depends on the system's randomness and touches no file",
-    "signal": "stopping Shuttle",
+    "signal": "stopping Shuttle, and the pick command's handlers for SIGINT and SIGTERM",
     "stat": "mode tests on a value",
     "subprocess": "running git and Shuttle",
     "sys": "the interpreter's name and arguments",
@@ -266,7 +266,7 @@ ALLOWED_NAMES = {
     "signal": frozenset({"signal"}),
     "stat": frozenset(),
     "subprocess": frozenset({"Popen", "run", "CompletedProcess", "TimeoutExpired"}),
-    "sys": frozenset({"executable", "argv", "stdout", "stderr"}),
+    "sys": frozenset({"executable", "argv", "stdout", "stderr"}),  # stdout and stderr: the pick command writes its path and its one-line failures
     "tempfile": frozenset(),
     "typing": frozenset({"Any", "NamedTuple"}),
 }

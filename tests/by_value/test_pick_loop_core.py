@@ -243,6 +243,18 @@ class ExitFor(unittest.TestCase):
         self.assertEqual((core.EXIT_USAGE, core.EXIT_REFUSED), (2, 3))
 
 
+class Decisions(unittest.TestCase):
+    def test_pick_loop_the_usage_refusal_is_its_own_way_and_any_other_admission_refusal_is_the_other(self):
+        self.assertEqual((core.admission_way(2), core.admission_way(3)), (core.USAGE, core.ADMISSION))
+
+    def test_pick_loop_only_a_used_pick_id_is_drawn_again_and_only_below_the_limit(self):
+        self.assertTrue(core.draw_again("pick_exists", 1, 5))
+        self.assertTrue(core.draw_again("pick_exists", 4, 5))
+        self.assertFalse(core.draw_again("pick_exists", 5, 5))
+        for code in (None, "other", ""):
+            self.assertFalse(core.draw_again(code, 1, 5))
+
+
 class Text(unittest.TestCase):
     def test_pick_loop_the_lines_are_exact(self):
         self.assertEqual(core.abandoned_line("item-1a2b3c4d"), "Abandoned pick: item-1a2b3c4d\n")

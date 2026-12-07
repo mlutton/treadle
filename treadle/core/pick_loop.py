@@ -50,6 +50,8 @@ FIXED = {LOCAL: EXIT_LOCAL, UNPUBLISHED: EXIT_LOCAL}
 # What the phases of the pick are called in the reach policy (`pick_reach.CHANGES_TO_PLACE`).
 POLICY_WORD = {pick.FACT: "facts", pick.STEP: "command_step", pick.CHECK: "check"}
 
+PICK_EXISTS = "pick_exists"  # `WriteRefused.code` of a start whose pick id is already used
+
 PREVIOUS_RUN, FIXTURE, REPOSITORY, OUTCOME = "previous_run", "fixture", "repository", "outcome"  # the words of `RunFacts.place_from`
 
 
@@ -203,6 +205,17 @@ def exit_for(way: str, produced: int | None = None) -> int:
     if produced not in allowed:
         raise ValueError(f"the way {way!r} exits {' or '.join(str(code) for code in allowed)}, not {produced!r}")
     return produced
+
+
+def admission_way(exit_code: int) -> str:
+    """The way the command ends for an admission refusal of this exit: the usage refusal is 2, any other is 3."""
+    return USAGE if exit_code == EXIT_USAGE else ADMISSION
+
+
+def draw_again(code: object, drawn: int, limit: int) -> bool:
+    """Whether a start refused with this `WriteRefused` code is tried again with a new draw: only for a pick id
+    already used, and only while fewer than `limit` have been drawn."""
+    return code == PICK_EXISTS and drawn < limit
 
 
 # The text

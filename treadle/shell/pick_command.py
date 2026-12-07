@@ -32,7 +32,6 @@ from treadle.shell.ledger import WriteRefused
 from treadle.shell.pick_session import PickSession, exit_for_start_error
 
 MAX_DRAWS = 5
-COLLISION = "pick_exists"  # `WriteRefused.code` of a start whose pick id is already used
 
 
 class PickStopped(BaseException):
@@ -78,15 +77,19 @@ def start_with_draws(admitted: pick_admission.Admitted, draw_suffix: Callable[[]
     Raises `StartRefused` for a draw that is not a suffix or five used ones; anything else the start raises goes on unchanged."""
     draw = random_suffix if draw_suffix is None else draw_suffix
     item_id = admitted.values.item.item_id
-    for _ in range(MAX_DRAWS):
+    drawn = 0
+    while drawn < MAX_DRAWS:
+        drawn += 1
         made = pick_ids.make_pick_id(item_id, draw())
         if isinstance(made, pick_ids.Refusal):
             raise StartRefused(made.message)
         try:
             return pick_admission.start_admitted_pick(admitted, made)
         except WriteRefused as error:
-            if error.code != COLLISION:
+            if error.code != core.PICK_EXISTS:
                 raise
+            if not core.draw_again(error.code, drawn, MAX_DRAWS):
+                break
     raise StartRefused(f"{MAX_DRAWS} pick ids drawn in a row were already used")
 
 
@@ -115,10 +118,10 @@ def print_pick_result(path: str, ending: pick.End) -> int:
 
 
 def run_command(argv: list[str], environ: Mapping[str, str], draw_suffix: Callable[[], str] | None) -> int:
-    admitted = pick_admission.admit_pick(argv, environ)
+    admitted = pick_admission.admit_pick(argv, environ, allow_roles=False)
     if isinstance(admitted, admission.Refusal):
         say(admitted.message)
-        return core.exit_for(core.USAGE if admitted.exit_code == core.EXIT_USAGE else core.ADMISSION, admitted.exit_code)
+        return core.exit_for(core.admission_way(admitted.exit_code), admitted.exit_code)
     try:
         session = start_with_draws(admitted, draw_suffix)
     except Exception as error:
