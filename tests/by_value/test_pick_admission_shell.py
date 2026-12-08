@@ -67,11 +67,10 @@ class Base(unittest.TestCase):
         self.environ = dict(self.fixture.environ)
         return self.fixture
 
-    def admit(self, argv=None, environ=None, allow_roles=False, treadle=None):
+    def admit(self, argv=None, environ=None, treadle=None):
         return shell.admit_at(
             ["pick", str(self.fixture.item)] if argv is None else argv,
             self.environ if environ is None else environ,
-            allow_roles,
             str(self.fixture.treadle if treadle is None else treadle),
         )
 
@@ -137,10 +136,9 @@ class AdmissionTests(Base):
         link.symlink_to(self.fixture.item)
         self.assertIsInstance(self.admit(argv=["pick", str(link)]), shell.Admitted)
 
-    def test_pick_admission_role_steps_are_refused_until_they_are_allowed(self):
+    def test_pick_admission_a_role_step_with_no_route_is_refused(self):
         self.remade(item(steps=[{"name": "build", "command": None, "role": "builder", "time_limit_seconds": 60}]))
-        self.refused(self.admit(), "role_step_not_enabled")
-        self.refused(self.admit(allow_roles=True), "role_missing")
+        self.refused(self.admit(), "role_missing")
 
     def test_pick_admission_a_missing_setting_a_refused_location_and_a_refused_cabinet(self):
         for name in ("TREADLE_LEDGER", "TREADLE_STATE"):

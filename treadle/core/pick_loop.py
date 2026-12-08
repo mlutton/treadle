@@ -9,7 +9,9 @@ facts of each call, hands them to these functions and carries out the answers. T
 - `place_from` and `reference_file`: the two values `pick.RunFacts` and `pick.SentReference` leave to the shell;
 - `expected_stdout`, `bulk_names` and `place_changed`: what a call is compared with, where its files go and whether
   its place changed;
-- `judge_checks` and `judge_sent`: what the judge's instruction is told of the checks, and what is recorded as sent;
+- `judge_checks` and `role_sent`: what the judge's instruction is told of the checks, and what is recorded as sent
+  with a role step's or the judge's call;
+- `handles_signal`: which stop signals the command takes over;
 - `first_refusal` and `run_refusal`: which of the refusals one run produced goes on to `next_action`;
 - `keeps_evidence`: whether there is a call to keep a closing commit and an inventory of;
 - `returned` and `unreturned_continues`: whether Shuttle's record proves the run's box was seen empty, and the local
@@ -135,7 +137,7 @@ def expected_stdout(phase: str, entry: Mapping | None) -> str | None:
 @dataclass(frozen=True)
 class BulkNames:
     """The names of one run's files below the pick's bulk folder: its documents and records folders, as paths, and the
-    name of the judge's statement file in the documents folder."""
+    name of a role step's or the judge's statement file in the documents folder."""
 
     documents_at: str
     records_at: str
@@ -155,10 +157,10 @@ def judge_checks(checks: Sequence[pick.CheckRecord], tails: Mapping[str, str]) -
     return [{"name": check.name, "exit_code": check.exit_code, "output_tail": tails[check.request_id]} for check in checks]
 
 
-def judge_sent(
+def role_sent(
     route: pick_routing.RoleRoute, instruction: str, references: Sequence[shuttle.Reference], cabinet: str
 ) -> pick.Sent | Failure:
-    """What is recorded as sent with the judge's call: the instruction's hash, each reference with its file relative to
+    """What is recorded as sent with a role step's or the judge's call: the instruction's hash, each reference with its file relative to
     the cabinet, and the routing entry with what it routed to. The failure of `reference_file` passes through."""
     sent = []
     for reference in references:
@@ -255,6 +257,16 @@ def unreturned_continues(action: object, proved: bool) -> Failure | None:
     if isinstance(action, pick.Run) and not proved:
         return fail("return_not_proved", "the run's record does not show that everything stopped, so no later run is started")
     return None
+
+
+# The stop signals
+
+
+def handles_signal(name: str, ignored: bool) -> bool:
+    """Whether the command installs its stop handler for this signal. `ignored` is whether the signal was already
+    ignored when the command started. SIGHUP ignored then (as under `nohup`) stays ignored; every other stop signal
+    is taken over."""
+    return not (name == "SIGHUP" and ignored)
 
 
 # The exit

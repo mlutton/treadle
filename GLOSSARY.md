@@ -26,7 +26,7 @@ A command in the item, with the exit code and, if wanted, the standard output it
 One piece of the item's work, in order: either a command or a role's work, never both.
 
 **Role**:
-A name for who does a piece of work, in place of a vendor or a model. An item names one for a role step; the judge is a role too, which no item names. Which model does a role's work is the routing file's business (design; not yet built).
+A name for who does a piece of work, in place of a vendor or a model. An item names one for a role step; the judge is a role too, which no item names. Which model does a role's work is the routing file's business.
 
 **Check**:
 A command to be run after the steps, written in the item or inherited by it from an earlier item. Exit code 0 means it is met.

@@ -94,8 +94,8 @@ class Base(unittest.TestCase):
         done = harness.run_pick_command(self.fixture, self.argv if argv is None else argv)
         return done.exit, done.stdout, done.stderr
 
-    def start(self):
-        process = harness.start_pick_command(self.fixture, self.argv)
+    def start(self, **how):
+        process = harness.start_pick_command(self.fixture, self.argv, **how)
 
         def end():
             if process.poll() is None:
@@ -336,9 +336,9 @@ class LocalFailures(Base):
         self.assertEqual(self.states(pick_id), [STARTED, RUNNING, SETTLED, RUNNING, SETTLED])
         self.assertIsNone(self.at_head(pick_id, "outcome.json"))
 
-    def stopped_by(self, number):
+    def stopped_by(self, number, **how):
         self.make([waiting(), judged()])
-        process = self.start()
+        process = self.start(**how)
         pick_id, marker = self.wait_in_run(process, 1)
         os.kill(process.pid, number)
         self.assertFailed(self.finish(process), 4, f"stopped by {signal.Signals(number).name}")
@@ -353,6 +353,20 @@ class LocalFailures(Base):
 
     def test_pick_public_sigterm_during_a_run_exits_four_and_stops_shuttle(self):
         self.stopped_by(signal.SIGTERM)
+
+    def test_pick_public_sighup_during_a_run_exits_four_and_stops_shuttle(self):
+        self.stopped_by(signal.SIGHUP, sighup=signal.SIG_DFL)
+
+    def test_pick_public_an_ignored_sighup_stays_ignored_and_the_pick_finishes(self):
+        """Pins behaviour that was already there: a pick started under `nohup` is not stopped by a hang-up. The
+        name holds `sighup`, so that both tests of it are picked by that word."""
+        self.make([waiting(), judged()])
+        process = self.start(sighup=signal.SIG_IGN)
+        pick_id, marker = self.wait_in_run(process, 1)
+        os.kill(process.pid, signal.SIGHUP)
+        time.sleep(0.5)
+        harness.release_wait(marker)
+        self.assertEqual(self.finish(process), (0, f"picks/{pick_id}/outcome.json\n", ""))
 
 
 class Committed(Base):

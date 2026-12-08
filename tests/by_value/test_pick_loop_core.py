@@ -346,7 +346,7 @@ class TheCallsOwnValues(unittest.TestCase):
         self.assertEqual(checks((), {}), [])
 
     def test_pick_loop_what_the_judge_was_sent_names_the_references_relative_to_the_cabinet(self):
-        sent = self.named("judge_sent")
+        sent = self.named("role_sent")
         made = sent(route(), "Judge.\n", (reference("a-what", "/cab/roles/judge/what.md"),), "/cab")
         self.assertEqual(
             made,
@@ -359,7 +359,7 @@ class TheCallsOwnValues(unittest.TestCase):
         )
 
     def test_pick_loop_a_reference_outside_the_cabinet_passes_its_failure_through(self):
-        sent = self.named("judge_sent")
+        sent = self.named("role_sent")
         references = (reference("a-in", "/cab/in.md"), reference("b-out", "/elsewhere/out.md"))
         made = sent(route(), "Judge.\n", references, "/cab")
         self.assertEqual(made.kind, "reference_outside_cabinet")

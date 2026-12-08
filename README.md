@@ -82,13 +82,22 @@ unfinished pick on the line that the start abandoned, and `Place left: <place id
 `removal_refused`, `uncertain_history` and `active_elsewhere`. A standard error
 that cannot be written does not change the exit code.
 
-SIGINT and SIGTERM while the command's handlers are installed give exit 4. Before
-they are installed, and after the earlier handlers are put back (even with the
+SIGINT, SIGTERM and SIGHUP while the command's handlers are installed give exit
+4, and a started Shuttle run is stopped. A SIGHUP that was already ignored when
+the command started, as under `nohup`, stays ignored. Before
+the handlers are installed, and after the earlier handlers are put back (even with the
 outcome already committed), the signal ends the process itself.
 
-Limits for now: a step done by a role is refused. The only route adapter is the
-stand-in, and Treadle asks Shuttle for the command driver only. The item's
-`outside` text is advice written into the judge's instruction; nothing checks it.
+A step done by a role is sent to Shuttle with the role's and its model's
+reference files, an instruction made from the item, and the step's time limit;
+the run may change the place. Its exit code alone says whether the step passed.
+Its statement is kept as `claimed` and decides nothing; a statement longer than
+16384 characters as JSON text is not copied into the outcome, which then says so
+and names the kept file. No step may name the role `judge`.
+
+Limits for now: the only route adapter is the stand-in, and Treadle asks Shuttle
+for the command driver only. The item's `outside` text is advice written into
+the instructions of role steps and of the judge; nothing checks it.
 
 ## Coding standards
 
@@ -128,7 +137,7 @@ commit. Nothing is pushed. Only pointers and hashes belong in it, never source.
 
 ## Admitting a pick
 
-`treadle/core/pick_command.py` decides, on values, whether `python3 -m treadle pick <item file>` may start a pick, and `treadle/shell/pick_admission.py` (with `treadle/shell/checkout_facts.py` for what is at a checkout) reads what it needs. `admit_pick(["pick", item file], environ, allow_roles=False)` returns an `Admitted` (the core's `Admission`, and the ledger already open) or a `Refusal` with a fixed `code` and exit 2 (arguments) or 3 (an input); an unexpected error or a stop signal is not caught, so the command's boundary can report it with exit 4. The first matching row wins, in the order the module's docstring lists: arguments, the item (JSON, `item/1` only, then `pick_ids.check_item`), the ledger and state settings, their location, the cabinet (which may not hold or be inside the ledger or the state folder), the reach plan (one for each script of a used role, the judge's included), `TREADLE_SHUTTLE` (absolute, existing, the root of a git checkout holding `shuttle/__main__.py`), Treadle's own checkout, a readable HEAD for each checkout, a clean tree for each (an untracked file counts, and so does any ignored file that is not known to be harmless: an interpreter cache, anything below a top folder whose name starts with a dot such as `.venv`, or a top-level file with no import suffix), and the optional `repositories.json` in the cabinet. That file is an object of `repo:<owner>/<name>` keys and absolute paths of existing git checkout roots, with no link in any path; a checkout may have changes. Only the entry for the item's repository is used, as the local source and the worked-on root; a fixture's worked-on root is its folder below the item's. Nothing is compared with Shuttle's contract files. The ledger is opened last, with the worked-on roots and no git ceiling, so a refused admission makes no ledger. `start_admitted_pick(admitted, pick_id)` calls `start_pick` once, with the repository of the admitted source as the pick's repository.
+`treadle/core/pick_command.py` decides, on values, whether `python3 -m treadle pick <item file>` may start a pick, and `treadle/shell/pick_admission.py` (with `treadle/shell/checkout_facts.py` for what is at a checkout) reads what it needs. `admit_pick(["pick", item file], environ)` returns an `Admitted` (the core's `Admission`, and the ledger already open) or a `Refusal` with a fixed `code` and exit 2 (arguments) or 3 (an input); an unexpected error or a stop signal is not caught, so the command's boundary can report it with exit 4. The first matching row wins, in the order the module's docstring lists: arguments, the item (JSON, `item/1` only, then `pick_ids.check_item`), the ledger and state settings, their location, the cabinet (which may not hold or be inside the ledger or the state folder), the reach plan (one for each script of a used role, the judge's included), `TREADLE_SHUTTLE` (absolute, existing, the root of a git checkout holding `shuttle/__main__.py`), Treadle's own checkout, a readable HEAD for each checkout, a clean tree for each (an untracked file counts, and so does any ignored file that is not known to be harmless: an interpreter cache, anything below a top folder whose name starts with a dot such as `.venv`, or a top-level file with no import suffix), and the optional `repositories.json` in the cabinet. That file is an object of `repo:<owner>/<name>` keys and absolute paths of existing git checkout roots, with no link in any path; a checkout may have changes. Only the entry for the item's repository is used, as the local source and the worked-on root; a fixture's worked-on root is its folder below the item's. Nothing is compared with Shuttle's contract files. The ledger is opened last, with the worked-on roots and no git ceiling, so a refused admission makes no ledger. `start_admitted_pick(admitted, pick_id)` calls `start_pick` once, with the repository of the admitted source as the pick's repository.
 
 ## A pick's places
 

@@ -84,7 +84,7 @@ class Base(unittest.TestCase):
         loop = mock.patch.object(shell, "run_started_pick", no_loop)
         loop.start()
         self.addCleanup(loop.stop)
-        self.handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+        self.handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
 
     def remade(self, document):
         folder = self.base / f"world{len(list(self.base.glob('world*')))}"
@@ -223,7 +223,7 @@ class Starting(Base):
         self.assertRegex(made, r"^greet-[0-9a-f]{8}$")
 
     def test_pick_command_a_line_that_is_open_is_refused_with_exit_three(self):
-        admitted = pick_admission.admit_at(["pick", str(self.fixture.item)], self.environ, False, str(self.fixture.treadle))
+        admitted = pick_admission.admit_at(["pick", str(self.fixture.item)], self.environ, str(self.fixture.treadle))
         with pick_admission.start_admitted_pick(admitted, "greet-aaaaaaaa"):
             code, errors, out = self.run_main(draw=draws("bbbbbbbb"))
         self.assertEqual((code, out), (3, ""))
@@ -494,7 +494,7 @@ class Unexpected(Base):
         self.assertEqual((code, seen), (0, ["run", "print"]))
 
     def _line_is_open(self):
-        admitted = pick_admission.admit_at(["pick", str(self.fixture.item)], self.environ, False, str(self.fixture.treadle))
+        admitted = pick_admission.admit_at(["pick", str(self.fixture.item)], self.environ, str(self.fixture.treadle))
         try:
             with pick_admission.start_admitted_pick(admitted, "greet-eeeeeeee"):
                 return False

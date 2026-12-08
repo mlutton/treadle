@@ -118,21 +118,19 @@ def _locate(environ: Mapping[str, str], worked_on: tuple[str, ...], checkout: st
     return core.SettingsFacts(read, core.Located(str(ledger_real), str(state_real)))
 
 
-def admit_pick(argv: list[str], environ: Mapping[str, str], allow_roles: bool = False) -> Admitted | core.Refusal:
-    """Admit the pick named by `argv` (`["pick", item file]`) under the settings in `environ`, or return the refusal.
-
-    Role steps are refused until the caller passes `allow_roles`."""
-    return admit_at(argv, environ, allow_roles, treadle_checkout())
+def admit_pick(argv: list[str], environ: Mapping[str, str]) -> Admitted | core.Refusal:
+    """Admit the pick named by `argv` (`["pick", item file]`) under the settings in `environ`, or return the refusal."""
+    return admit_at(argv, environ, treadle_checkout())
 
 
-def admit_at(argv: list[str], environ: Mapping[str, str], allow_roles: bool, treadle: str) -> Admitted | core.Refusal:
+def admit_at(argv: list[str], environ: Mapping[str, str], treadle: str) -> Admitted | core.Refusal:
     """`admit_pick` for a Treadle checkout given by its path, so a test can stand one in."""
     path = core.check_argv(argv)
     if isinstance(path, core.Refusal):
         return path
     item_real = str(state_folder.real_path(path))
     item_root = item_real.rpartition("/")[0] or "/"
-    item = core.judge_item(_item_read(path, allow_roles))
+    item = core.judge_item(_item_read(path))
     if isinstance(item, core.Refusal):
         return item
     shuttle_setting = environ.get(core.SHUTTLE_SETTING)
@@ -177,11 +175,11 @@ def admit_at(argv: list[str], environ: Mapping[str, str], allow_roles: bool, tre
     return Admitted(result, opened, Path(result.located.state_path))
 
 
-def _item_read(path: str, allow_roles: bool) -> core.ItemRead | core.Refusal:
+def _item_read(path: str) -> core.ItemRead | core.Refusal:
     data = read_item(path)
     if isinstance(data, core.Refusal):
         return data
-    return core.ItemRead(data, schema.load_schema(core.ITEM_VERSION), allow_roles)
+    return core.ItemRead(data, schema.load_schema(core.ITEM_VERSION))
 
 
 def start_admitted_pick(admitted: Admitted, pick_id: str) -> PickSession:

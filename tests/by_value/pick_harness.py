@@ -18,6 +18,7 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -170,13 +171,15 @@ def run_pick_command(fixture: PickFixture, argv: list[str]) -> CommandResult:
     return CommandResult(result.returncode, result.stdout, result.stderr)
 
 
-def start_pick_command(fixture: PickFixture, argv: list[str]) -> subprocess.Popen:
+def start_pick_command(fixture: PickFixture, argv: list[str], *, sighup=None) -> subprocess.Popen:
     """Start what `run_pick_command` runs (same program, folder and environment) without waiting for it.
 
-    Its own session, so a test can signal the whole group. The caller waits for it and closes its pipes."""
+    Its own session, so a test can signal the whole group. The caller waits for it and closes its pipes. With `sighup`
+    (`signal.SIG_DFL` or `signal.SIG_IGN`) the command starts with SIGHUP so, whatever the test's own process has."""
+    preexec = None if sighup is None else lambda: signal.signal(signal.SIGHUP, sighup)
     return subprocess.Popen(
         [sys.executable, "-B", "-m", "treadle", *argv], cwd=fixture.treadle, env=fixture.environ,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, preexec_fn=preexec,
     )
 
 

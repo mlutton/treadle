@@ -1,7 +1,7 @@
 """Which item may start a pick, and which pick, run and place ids it gets, as plain functions on values.
 
 Nothing here touches the disk, git, a lock, the clock, a process or randomness. The shell hands this
-module the item as read, the item/1 shape as read, whether role steps are enabled and, later, a suffix it
+module the item as read, the item/1 shape as read and, later, a suffix it
 drew; this module says whether the item is admitted and what each id is.
 
 A pick id is the item id, a dash and an eight-character lowercase hexadecimal suffix. A run id is
@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from treadle.core import place, schema
+from treadle.core.pick_routing import JUDGE_ROLE
 from treadle.core.ledger import one_line
 from treadle.core.pick_session import check_pick_id
 
@@ -64,12 +65,12 @@ def _has_items(value: Any) -> bool:
     return isinstance(value, list) and len(value) > 0
 
 
-def check_item(item: object, item_schema: Mapping[str, Any], allow_roles: bool) -> Admitted | Refusal:
+def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refusal:
     """Admit the item as the first of a pick, or refuse it (exit 3). The first failing row of the table wins.
 
     The rows, in order: the item fails item/1; its id starts with a dash; it names a parent; its place is an
-    earlier outcome; it names inherited checks; it names earlier observations; a step is a role's work while
-    `allow_roles` is false; a planned run id cannot fit. A place of another shape that `place.source_of`
+    earlier outcome; it names inherited checks; it names earlier observations; a step names the role `judge`,
+    which only the pick's last call plays; a planned run id cannot fit. A place of another shape that `place.source_of`
     refuses is refused with its own code.
     """
     problems = schema.judge(item, item_schema)
@@ -86,8 +87,8 @@ def check_item(item: object, item_schema: Mapping[str, Any], allow_roles: bool) 
         return _admission("inherited_checks_given", "a first item inherits no checks")
     if _has_items(item.get("earlier_observed")):
         return _admission("earlier_observations_given", "a first item has no earlier observations")
-    if not allow_roles and any(step.get("role") is not None for step in item["steps"]):
-        return _admission("role_step_not_enabled", "a role step is not enabled yet")
+    if any(step.get("role") == JUDGE_ROLE for step in item["steps"]):
+        return _admission("judge_role_named", f"a step may not name the role {JUDGE_ROLE}: the judge is the pick's own last call")
     planned_pick = make_pick_id(item_id, PLANNED_SUFFIX)
     planned_run = planned_pick if isinstance(planned_pick, Refusal) else make_run_id(planned_pick, FIRST_ORDINAL)
     if isinstance(planned_run, Refusal):

@@ -28,9 +28,9 @@ def item(**changes):
     return made
 
 
-def read(document=None, allow_roles=False):
+def read(document=None):
     data = document if isinstance(document, bytes) else json.dumps(item() if document is None else document).encode()
-    return core.ItemRead(data, ITEM_SHAPE, allow_roles)
+    return core.ItemRead(data, ITEM_SHAPE)
 
 
 def checkout(path, head=COMMIT_A, clean=True, package=False, **changes):
@@ -92,8 +92,7 @@ class TheTableTests(unittest.TestCase):
         self.assertEqual(("bad_item", 3), code(core.judge_item(read([]))))
         self.assertEqual(("item_id_leading_dash", 3), code(core.judge_item(read(item(id="-x")))))
         roles = item(steps=[{"name": "build", "command": None, "role": "builder", "time_limit_seconds": 60}])
-        self.assertEqual(("role_step_not_enabled", 3), code(core.judge_item(read(roles))))
-        judged = core.judge_item(read(roles, allow_roles=True))
+        judged = core.judge_item(read(roles))
         self.assertEqual(("builder",), judged.roles)
 
     def test_pick_admission_a_missing_or_invalid_setting_is_refused(self):
