@@ -154,6 +154,15 @@ def kept_names(request_id: str) -> dict[str, str]:
     }
 
 
+def statement_bytes(statement: dict) -> bytes:
+    """The kept statement: JSON as UTF-8, or all escaped when it holds text UTF-8 cannot write, as a real executor's
+    file may hold the escape."""
+    try:
+        return json.dumps(statement, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(statement).encode("ascii")
+
+
 def build_record(template: dict, request: dict, entry: dict, before: str, after: str, change: tuple[int, int]) -> tuple[dict, dict[str, bytes]]:
     """The outcome record and the kept files (name to bytes) for a `record` run, from values.
 
@@ -184,7 +193,7 @@ def build_record(template: dict, request: dict, entry: dict, before: str, after:
         executor["statement_state"] = executor["statement_hash"] = executor["statement_location"] = _pair(None)
     else:
         name = names["statement"]
-        kept[name] = json.dumps(statement, ensure_ascii=False).encode("utf-8")
+        kept[name] = statement_bytes(statement)
         executor["statement_state"] = _pair("right_shape")
         executor["statement_hash"] = _pair(sha256_bytes(kept[name]))
         executor["statement_location"] = _pair(f"{folder}/{name}")

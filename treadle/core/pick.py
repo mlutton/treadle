@@ -490,14 +490,20 @@ def _judge_block(end: End, last: RunFacts, last_phase: str) -> dict | None:
 
 
 def builder_claim(statement: dict | None) -> dict | None:
-    """What a role step's run writes as `claimed`: the statement as it is, unless as JSON text it is longer than the
-    ledger takes in one text (`ledger.MAX_TEXT_CHARS`). Then it is a marker with that length, so that a long claim
-    does not lose the outcome; the kept statement file, named in `observed`, holds the statement."""
+    """What a role step's run writes as `claimed`: the statement as it is, unless the ledger could refuse it: as JSON
+    text it is longer than the ledger takes in one text (`ledger.MAX_TEXT_CHARS`), or it holds text that cannot be
+    written as UTF-8 (a lone surrogate). Then it is a marker that says which, so that a claim does not lose the
+    outcome; the kept statement file, named in `observed`, holds the statement. The ledger's cap on the whole
+    document is not judged here."""
     if statement is None:
         return None
-    length = len(json.dumps(statement, ensure_ascii=False))
-    if length > ledger.MAX_TEXT_CHARS:
-        return {"not_copied": f"{length} characters; the statement file holds it"}
+    text = json.dumps(statement, ensure_ascii=False)
+    if len(text) > ledger.MAX_TEXT_CHARS:
+        return {"not_copied": f"{len(text)} characters; the statement file holds it"}
+    try:
+        text.encode("utf-8")
+    except ValueError:
+        return {"not_copied": "text that cannot be written as UTF-8; the statement file holds it"}
     return statement
 
 
@@ -515,7 +521,7 @@ def assemble_outcome(
     What this decides, on top of what the shape says: the ending against `ejected_because` and `stopped_at`; the run count and
     run ids against `progress`; a reading on every fact and check and none on a step or the judge; a check met only on exit code
     0; the role null when a call is a command. The size of the whole document is not measured; the ledger refuses an oversized
-    one at the write. A role step's `claimed` is bounded by `builder_claim`. The judge's `claimed` and reasons are never
+    one at the write. A role step's `claimed` goes through `builder_claim`. The judge's `claimed` and reasons are never
     cut, so one such text over `ledger.MAX_TEXT_CHARS` turns a judged pass into a refusal at that write.
 
     A check that ends the pick early is not in `progress.checks`; it is taken from the last run, with `met` false and the exit

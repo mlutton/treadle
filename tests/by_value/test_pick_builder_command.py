@@ -154,6 +154,13 @@ class RoleSteps(Base):
         self.assertEqual(json.loads(kept.read_text(encoding="utf-8")), claim)
 
 
+    def test_pick_builder_command_a_claim_with_a_lone_surrogate_does_not_lose_the_outcome(self):
+        self.make([built({**CLAIM, "summary": "done \ud800"}), ran(), judged()])
+        build = self.outcome(0, "pass")["runs"][0]
+        self.assertEqual(build["claimed"], {"not_copied": "text that cannot be written as UTF-8; the statement file holds it"})
+        self.assertIsNotNone(build["observed"]["statement_file"])
+
+
 class Admission(Base):
     def refused(self, words, document=None, files=None):
         self.make([], document, files)

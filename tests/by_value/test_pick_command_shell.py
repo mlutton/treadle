@@ -380,12 +380,14 @@ class Stops(Base):
 
     def test_pick_command_handlers_installed_before_are_the_ones_put_back(self):
         marker = lambda signum, frame: None  # noqa: E731
-        before = signal.signal(signal.SIGTERM, marker)
-        try:
-            self.run_main(draw=draws("aaaaaaaa"))
-            self.assertIs(signal.getsignal(signal.SIGTERM), marker)
-        finally:
-            signal.signal(signal.SIGTERM, before)
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=signal.Signals(number).name):
+                before = signal.signal(number, marker)
+                try:
+                    self.run_main(draw=draws("aaaaaaaa"))
+                    self.assertIs(signal.getsignal(number), marker)
+                finally:
+                    signal.signal(number, before)
 
     def test_pick_command_a_failure_to_install_the_second_handler_puts_the_first_back(self):
         real = signal.signal
