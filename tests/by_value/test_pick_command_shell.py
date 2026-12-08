@@ -6,6 +6,7 @@ checkout; nothing else is replaced in production code. In this first form the lo
 admitted and started ends at `run_started_pick`, which raises `NotImplementedError`: the boundary reports exit 4.
 """
 
+import dataclasses
 import io
 import json
 import os
@@ -151,14 +152,36 @@ class BeforeAnyStart(Base):
         self.assertIn("the ledger is damaged", errors)
         self.assertEqual(self.picks(), [])
 
-    def test_pick_command_a_damaged_ledger_folder_exits_four_or_three_by_its_cause_and_never_zero(self):
+    def test_pick_command_a_committed_marker_that_is_not_treadles_exits_three_and_starts_nothing(self):
         self.run_main(draw=draws("aaaaaaaa"))
-        marker = self.fixture.ledger / "LEDGER"
-        marker.write_text("not a ledger\n")
+        picks = self.picks()
+        self.assertEqual(picks, ["greet-aaaaaaaa"])
+        (self.fixture.ledger / "LEDGER").write_text("not a ledger\n")
+        git(self.fixture.ledger, "add", "LEDGER")
+        git(self.fixture.ledger, "commit", "-q", "-m", "damage")
         code, errors, out = self.run_main(draw=draws("bbbbbbbb"))
-        self.assertIn(code, (3, 4))
-        self.assertEqual(out, "")
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("did not make", errors)
         self.assertEqual(len(errors.splitlines()), 1, errors)
+        self.assertEqual(self.picks(), picks)
+
+    def test_pick_command_a_dirty_treadle_checkout_exits_three_and_makes_no_ledger(self):
+        (self.fixture.treadle / "untracked").write_text("x\n")
+        code, errors, out = self.run_main()
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("not clean", errors)
+        self.assertEqual(len(errors.splitlines()), 1, errors)
+        self.assertFalse(self.fixture.ledger.exists())
+
+    def test_pick_command_a_treadle_path_that_is_no_checkout_exits_three_and_makes_no_ledger(self):
+        plain = self.base / "plain"
+        plain.mkdir()
+        self.fixture = dataclasses.replace(self.fixture, treadle=plain)
+        code, errors, out = self.run_main()
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("cannot be established", errors)
+        self.assertEqual(len(errors.splitlines()), 1, errors)
+        self.assertFalse(self.fixture.ledger.exists())
 
 
 class Starting(Base):
