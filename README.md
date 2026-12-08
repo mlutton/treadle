@@ -71,7 +71,7 @@ Exit codes:
 - 0: the outcome is committed, the pick was judged a pass and the path was printed.
 - 1: the outcome is committed, the pick ended any other way and the path was printed.
 - 2: the arguments are wrong; nothing was started.
-- 3: the pick was refused before it started: the item, a setting or another input is refused, or the line of work is open or held.
+- 3: the pick was refused before it started: the item, a setting or another input is refused, or the line of work cannot be taken (it is open or held, a value for it is refused, or its lock cannot be set up).
 - 4: a local failure: the command could not carry on or could not report. What was committed stays. It covers, among others, a failure of the ledger, the state folder or a place; a reference, a reach folder or Shuttle's checkout that changed after the pick started; a call to Shuttle that could not be made; an outcome that could not be committed; a stop signal; and an outcome that is committed but whose path could not be printed.
 
 On standard output it prints one line, only for exit 0 and 1: the outcome file's

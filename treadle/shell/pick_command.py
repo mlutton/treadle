@@ -9,14 +9,15 @@ pick id; by default it is `secrets.token_hex(4)`. A suffix is drawn again only w
 used (`WriteRefused` with code `pick_exists`); five used suffixes in a row end the command.
 
 Standard error is written only through `to_stderr`, which does nothing when the stream is missing or cannot be
-written, so the exit already decided stands. A standard output that is missing or cannot be written is exit 4.
+written, so the exit already decided stands. A standard output that is missing or cannot be written when the outcome's
+path is due is exit 4.
 
 SIGINT and SIGTERM, while `main` runs, raise `PickStopped` (a `BaseException`, so no `except Exception` swallows it);
 the handlers that were installed before are put back when `main` returns, however it returns; a previous handler of
 `None` is put back as `SIG_DFL`, and a signal that lands between the two restores can leave `on_stop` installed after
-`main` returns. The boundary reports
-a stop, an unexpected error and `KeyboardInterrupt` as one line on standard error, and exits 4. A pick that is
-already committed keeps its outcome; the lock the session held is released as the stack unwinds.
+`main` returns. The boundary reports a stop, an unexpected error and `KeyboardInterrupt` as one line on standard error,
+and exits 4. A pick that is already committed keeps its outcome; the lock the session held is released as the stack
+unwinds.
 
 `run_started_pick` is the loop. For each call `pick.next_action` names it commits the running line, makes the run's
 bulk folders and place, checks Shuttle's checkout, the references and the reach again, calls Shuttle, keeps the closing commit and the
