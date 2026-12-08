@@ -1,18 +1,41 @@
 """The Treadle command line."""
 
+import os
 import sys
 from pathlib import Path
 
-from treadle.shell import place, schema
+from treadle.shell import pick_command, place, schema
 from treadle.core import shapes
 
 USAGE = (
     "usage: python3 -m treadle validate item|outcome <file>\n"
-    "       python3 -m treadle place <item file> <folder>"
+    "       python3 -m treadle place <item file> <folder>\n"
+    "       python3 -m treadle pick <item file>"
 )
 
 
+def discard_if_unwritable(stream) -> None:
+    """Point a stream that cannot be flushed at the null device, so that the interpreter's own flush at exit cannot
+    replace the command's exit code with 120. A missing stream, or one with no descriptor, is left alone."""
+    if stream is None:
+        return
+    try:
+        stream.flush()
+    except (OSError, ValueError):
+        try:
+            null = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null, stream.fileno())
+        except (OSError, ValueError):
+            pass
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["pick"]:
+        code = pick_command.main(argv, os.environ)
+        discard_if_unwritable(sys.stdout)
+        discard_if_unwritable(sys.stderr)
+        return code
+
     if len(argv) == 3 and argv[0] == "place":
         try:
             commit = place.make_place_from_item(Path(argv[1]), Path(argv[2]))

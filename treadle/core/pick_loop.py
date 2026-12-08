@@ -24,9 +24,10 @@ and `exit_for` refuses any other:
     ADMISSION                its producer (`pick_command.Refusal`), 3
     START                    its producer (`pick_session.exit_for_start_error`), 3 for a line that is open or held, else 4
     LOCAL                    4: the ledger failing at open, five occupied draws, a bad draw, bulk folders, a place that
-                             cannot be prepared, a reference or reach recheck, a local failure of the Shuttle seam, an
-                             inventory that cannot be kept, a refused settled line, a refused or oversized outcome, an
-                             unexpected error, a stop signal, a continuing verdict with no proof of return
+                             cannot be prepared, a Shuttle checkout, reference or reach recheck, a local failure of the
+                             Shuttle seam, an inventory that cannot be kept, a refused settled line, a refused or
+                             oversized outcome, an unexpected error, a stop signal, a continuing verdict with no proof
+                             of return
     COMMITTED                its producer (`pick.End.pick_exit`), 0 for a judged pass and 1 for any other ending
     UNPUBLISHED              4: the outcome is committed and its path could not be printed; this beats the ending's own exit
 
