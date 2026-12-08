@@ -273,6 +273,33 @@ class Text(unittest.TestCase):
         self.assertEqual((core.abandoned_lines([]), core.left_lines([])), ([], []))
 
 
+class OneRunsRefusal(unittest.TestCase):
+    def named(self, name):
+        found = getattr(core, name, None)
+        self.assertIsNotNone(found, name)
+        return found
+
+    def test_pick_loop_a_rechecks_refusal_is_the_runs_own(self):
+        run_refusal = self.named("run_refusal")
+        refused = reach_refusal()
+        self.assertIs(run_refusal(refused, None, None), refused)
+
+    def test_pick_loop_an_inventory_pointer_is_no_refusal_and_an_inventory_refusal_beats_the_closing_claims(self):
+        run_refusal = self.named("run_refusal")
+        closing, inventory = closing_refusal(), inventory_refusal()
+        pointer = {"path": "p-r1/inventory.json", "sha256": "a" * 64}
+        self.assertIsNone(run_refusal(None, None, pointer))
+        self.assertIs(run_refusal(None, closing, pointer), closing)
+        self.assertIs(run_refusal(None, closing, inventory), inventory)
+
+    def test_pick_loop_evidence_is_kept_of_a_call_that_was_made_only(self):
+        keeps = self.named("keeps_evidence")
+        self.assertFalse(keeps(None))
+        self.assertFalse(keeps(shuttle.local_failure("request_occupied", "there")))
+        self.assertTrue(keeps(shuttle.accepted_verdict(shuttle.Result(ending="ended_by_itself"))))
+        self.assertTrue(keeps(shuttle.no_record_verdict(shuttle.no_record(False, False, 1, ""), False)))
+
+
 def route():
     entry = pick_routing.Entry("stand-in", "judge.py", "vendor", "model", "effort", 60, "e" * 64)
     return pick_routing.RoleRoute("judge", entry, {})

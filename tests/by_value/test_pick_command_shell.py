@@ -162,6 +162,7 @@ class BeforeAnyStart(Base):
         self.assertEqual(self.picks(), [])
 
     def test_pick_command_a_committed_marker_that_is_not_treadles_exits_three_and_starts_nothing(self):
+        """Pins unchanged behaviour: a ledger whose committed marker is not Treadle's is refused."""
         self.run_main(draw=draws("aaaaaaaa"))
         picks = self.picks()
         self.assertEqual(picks, ["greet-aaaaaaaa"])
@@ -175,6 +176,7 @@ class BeforeAnyStart(Base):
         self.assertEqual(self.picks(), picks)
 
     def test_pick_command_a_dirty_treadle_checkout_exits_three_and_makes_no_ledger(self):
+        """Pins unchanged behaviour: a dirty Treadle checkout is refused."""
         (self.fixture.treadle / "untracked").write_text("x\n")
         code, errors, out = self.run_main()
         self.assertEqual((code, out), (3, ""))
@@ -183,6 +185,7 @@ class BeforeAnyStart(Base):
         self.assertFalse(self.fixture.ledger.exists())
 
     def test_pick_command_a_treadle_path_that_is_no_checkout_exits_three_and_makes_no_ledger(self):
+        """Pins unchanged behaviour: a path that is no checkout is refused."""
         plain = self.base / "plain"
         plain.mkdir()
         self.fixture = dataclasses.replace(self.fixture, treadle=plain)

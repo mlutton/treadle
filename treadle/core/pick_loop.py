@@ -10,7 +10,8 @@ facts of each call, hands them to these functions and carries out the answers. T
 - `expected_stdout`, `bulk_names` and `place_changed`: what a call is compared with, where its files go and whether
   its place changed;
 - `judge_checks` and `judge_sent`: what the judge's instruction is told of the checks, and what is recorded as sent;
-- `first_refusal`: which of two refusals one run produced goes on to `next_action`;
+- `first_refusal` and `run_refusal`: which of the refusals one run produced goes on to `next_action`;
+- `keeps_evidence`: whether there is a call to keep a closing commit and an inventory of;
 - `returned` and `unreturned_continues`: whether Shuttle's record proves the run's box was seen empty, and the local
   failure for a verdict that would go on without that proof;
 - `exit_for`: the exit of the command for each way it ends, the table below;
@@ -220,6 +221,20 @@ def first_refusal(first: object | None, second: object | None) -> object | None:
     if first is None or second is None:
         return first if second is None else second
     return second if refusal_exit(first) != EXIT_LOCAL and refusal_exit(second) == EXIT_LOCAL else first
+
+
+def run_refusal(recheck: object | None, closing: object | None, kept: object | None) -> object | None:
+    """The one refusal of a run that goes on to `next_action`: the recheck's, which means no call was made, else
+    `first_refusal` of the closing claim's and the inventory's. `kept` is what keeping the inventory gave: its pointer,
+    its refusal, or None when none was tried."""
+    if recheck is not None:
+        return recheck
+    return first_refusal(closing, kept if isinstance(kept, pick_inventory.Refusal) else None)
+
+
+def keeps_evidence(verdict: shuttle.PickVerdict | None) -> bool:
+    """Whether there is a call to keep evidence of: a verdict, and not the seam's local failure."""
+    return verdict is not None and verdict.decision != shuttle.LOCAL_FAILURE
 
 
 # The run's return

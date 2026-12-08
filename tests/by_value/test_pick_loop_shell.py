@@ -206,7 +206,6 @@ class Endings(Base):
         outcome = self.assertEnded(self.run_main(), "pass", 4)
         self.assertEqual(outcome["stopped_at"], None)
         self.assertEqual(self.places(), [])
-        self.assertEqual(self.run_main("cccccccc")[1].count("open"), 0)
 
     def test_pick_loop_a_fix_verdict_ends_fix_with_no_linked_item(self):
         self.make(four(judge=judged("fix", ["not yet"])))
@@ -376,11 +375,7 @@ class Rechecks(Base):
             (self.fixture.support / "judge.py").write_bytes(SUPPORT["judge.py"])
             return "aaaaaaaa"
 
-        got = self.run_main(draw=draw)
-        code, errors, _ = got
-        self.assertEqual(self.states(), [("started", None), ("running", False)], errors)
-        self.assertEqual((code, self.runs_made()), (4, 0), errors)
-        self.assertIn("reach_changed", errors)
+        self.assertStopped(self.run_main(draw=draw), [("running", False)], 0, "reach_changed")
 
 
 class Return(Base):

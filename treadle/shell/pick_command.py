@@ -68,7 +68,7 @@ class LoopFailed(Exception):
         super().__init__(f"{kind}: {message}")
 
 
-def need(value):
+def or_fail(value):
     """`value`, or `LoopFailed` when it is one of `REFUSALS`."""
     if isinstance(value, REFUSALS):
         raise LoopFailed(value.kind, value.message)
@@ -139,7 +139,7 @@ def run_call(
     """Make the one call `run` names, from its running line to the removal of its place."""
     values, book, state = admitted.values, admitted.ledger, admitted.state
     pick_id = session.pick.pick
-    append_running(session, need(pick_checkpoint.running_line(book.lines(pick_id), run.phase, run.run_id)))
+    append_running(session, or_fail(pick_checkpoint.running_line(book.lines(pick_id), run.phase, run.run_id)))
     names = core.bulk_names(run.run_id)
     with state_folder.open_state(state) as top, top.descend(BULK, pick_id) as bulk:
         bulk.make(run.run_id)  # exclusive: a run's folder is never used twice
@@ -154,24 +154,24 @@ def run_call(
                 entry = pick.entry_at(values.document, run.progress.position)
                 if run.kind == pick.JUDGE:
                     references = values.cabinet.references[routing.JUDGE_ROLE]
-                    route = need(routing.route_role(values.cabinet.routing, routing.JUDGE_ROLE, references))
-                    plan = need(core.plan_for(values.plans, route.entry.script))
+                    route = or_fail(routing.route_role(values.cabinet.routing, routing.JUDGE_ROLE, references))
+                    plan = or_fail(core.plan_for(values.plans, route.entry.script))
                     instruction = pick_judge.judge_instruction(values.document, core.judge_checks(run.progress.checks, tails))
                     call = pick_judge.judge_call(
                         route, instruction, references, routing.command_argv(sys.executable, plan.script_path), plan.visible,
                         str(place), records.path, f"{documents.path}/{names.statement}", run.run_id, values.item.thread, values.item.round,
                     )  # fmt: skip
-                    sent = need(core.judge_sent(route, instruction, references, values.cabinet.path))
+                    sent = or_fail(core.judge_sent(route, instruction, references, values.cabinet.path))
                 else:
-                    plan = need(core.command_plan(values.plans))
+                    plan = or_fail(core.command_plan(values.plans))
                     call = core.command_call(entry, run.phase, values.item.thread, values.item.round, run.run_id, str(place), records.path, plan)
                     sent = pick.Sent()
                 expected = core.expected_stdout(run.phase, entry)
                 # The two rechecks and the call, with nothing between them.
-                refusal = pick_routing.recheck_references(call.references) or pick_reach.recheck_reach(plan)
-                verdict = None if refusal else run_pick_call(call, values.shuttle_root, records, documents, expected_stdout=expected)
+                recheck = pick_routing.recheck_references(call.references) or pick_reach.recheck_reach(plan)
+                verdict = None if recheck else run_pick_call(call, values.shuttle_root, records, documents, expected_stdout=expected)
             closing, closing_refusal, kept, equal = None, None, None, None
-            if verdict is not None and verdict.decision != shuttle.LOCAL_FAILURE:
+            if core.keeps_evidence(verdict):
                 if core.returned(verdict):
                     try:
                         closing = pick_places.preserve_closing(state, values.item.source.repository, run.run_id, opening, verdict.result)
@@ -181,15 +181,15 @@ def run_call(
                 kept = entries if isinstance(entries, inventory.Refusal) else pick_inventory.write_inventory(folder, run.run_id, entries)
                 output_state = verdict.result.standard_output_state if verdict.result is not None else None
                 equal = inventory.compare_stdout(inventory.expected_stdout_bytes(expected), output_state, verdict.stdout)
-    refusal = refusal or core.first_refusal(closing_refusal, kept if isinstance(kept, inventory.Refusal) else None)
-    action = need(pick.next_action(values.document, run.progress, pick.Event(run.phase, run.progress.position, refusal, verdict, equal)))
+    refusal = core.run_refusal(recheck, closing_refusal, kept)
+    action = or_fail(pick.next_action(values.document, run.progress, pick.Event(run.phase, run.progress.position, refusal, verdict, equal)))
     returned = core.returned(verdict)
-    need(core.unreturned_continues(action, returned))
+    or_fail(core.unreturned_continues(action, returned))
     line = pick_checkpoint.settled_line(
         book.lines(pick_id), run.phase, run.run_id, kept, closing, core.place_changed(opening, closing), returned
     )
     if line is not None:
-        append_running(session, need(line))
+        append_running(session, or_fail(line))
     left = pick_places.clean_place(book, pick_id, run.run_id, state)
     if left is not None:
         sys.stderr.write(core.left_line(*left))
@@ -208,7 +208,7 @@ def run_started_pick(admitted: pick_admission.Admitted, session: PickSession) ->
         sys.stderr.write(text)
     for text in core.left_lines(pick_recovery.recover_abandoned_places(book, admitted.state, session.abandoned)):
         sys.stderr.write(text)
-    action = need(pick.next_action(values.document, pick.Progress(pick_id), None))
+    action = or_fail(pick.next_action(values.document, pick.Progress(pick_id), None))
     runs: list[pick.RunFacts] = []
     tails: dict[str, str] = {}
     previous = None
@@ -221,10 +221,10 @@ def run_started_pick(admitted: pick_admission.Admitted, session: PickSession) ->
     started = book.lines(pick_id)[0]["started_at"]
     ended = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     attempt = pick.AttemptFacts(values.item_sha256, values.own_commit, values.shuttle_commit, values.cabinet.routing.sha256)
-    outcome = need(pick.assemble_outcome(values.document, attempt, run.progress, action, tuple(runs), started, ended))
+    outcome = or_fail(pick.assemble_outcome(values.document, attempt, run.progress, action, tuple(runs), started, ended))
     problems = schema_core.judge(outcome, schema.load_schema(pick.OUTCOME_SCHEMA))
     if problems:
-        raise LoopFailed("outcome_not_in_shape", problems[0])
+        raise LoopFailed("outcome_not_in_shape", f"no outcome was committed: it does not fit {pick.OUTCOME_SCHEMA}: {problems[0]}")
     finish_pick(session, outcome, action.ending)
     return action, core.outcome_path(pick_id)
 
