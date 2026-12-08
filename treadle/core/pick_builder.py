@@ -11,7 +11,6 @@ nothing reads it to decide whether the step passed, which is the exit code's alo
 from collections.abc import Mapping, Sequence
 
 from treadle.core import pick_judge, pick_reach, shuttle
-from treadle.core.pick_routing import RoleRoute
 
 SUMMARY_ABOUT = "The builder's claim: what was done, in a few sentences."
 EVIDENCE_ABOUT = "The builder's claim: what shows the work is done, one item each; the list may be empty."
@@ -53,7 +52,6 @@ def builder_instruction(item: Mapping) -> str:
 
 
 def builder_call(
-    route: RoleRoute,
     instruction: str,
     references: Sequence[shuttle.Reference],
     argv: Sequence[str],
@@ -68,7 +66,7 @@ def builder_call(
 ) -> shuttle.Call:
     """The Shuttle call of a role step: `time_limit_seconds` is the step's, the shape is `builder_shape`, and the run
     may change the place. `argv` is the admitted command, `visible` the reach plan's folders, and `references` those
-    the route's provenance names."""
+    of the step's role and its model."""
     return shuttle.Call(
         request_id=request_id,
         purpose="role",

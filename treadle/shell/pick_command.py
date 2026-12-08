@@ -168,7 +168,7 @@ def run_call(
                     plan = or_fail(core.plan_for(values.plans, route.entry.script))
                     instruction = pick_builder.builder_instruction(values.document)
                     call = pick_builder.builder_call(
-                        route, instruction, references, routing.command_argv(sys.executable, plan.script_path), plan.visible,
+                        instruction, references, routing.command_argv(sys.executable, plan.script_path), plan.visible,
                         str(place), records.path, f"{documents.path}/{names.statement}", run.run_id, values.item.thread, values.item.round,
                         entry["time_limit_seconds"],
                     )  # fmt: skip

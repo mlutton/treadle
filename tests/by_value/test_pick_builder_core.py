@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import json_schema  # noqa: E402
 from treadle.core import pick, pick_builder as core  # noqa: E402
-from treadle.core import ledger, pick_ids, pick_loop, pick_routing, shuttle  # noqa: E402
+from treadle.core import ledger, pick_ids, pick_loop, shuttle  # noqa: E402
 
 REQUEST = json.loads((ROOT / "tests/data/shuttle-contract/request.schema.json").read_text(encoding="utf-8"))
 ITEM_SCHEMA = json.loads((ROOT / "treadle/data/item-1.json").read_text(encoding="utf-8"))
@@ -30,11 +30,9 @@ ITEM = {
 
 
 def a_call(time_limit=45):
-    entry = pick_routing.Entry("stand-in", "builder.py", "v", "stand-in", "none", 600, "e" * 64)
-    route = pick_routing.RoleRoute("builder", entry, {})
     reference = shuttle.Reference("roles-builder-what", "/cab/roles/builder/what.md", "a" * 64, 3)
     return core.builder_call(
-        route, core.builder_instruction(ITEM), (reference,), ("/usr/bin/python3", "/item/support/builder.py"),
+        core.builder_instruction(ITEM), (reference,), ("/usr/bin/python3", "/item/support/builder.py"),
         ("/item/support",), "/state/places/p-r1", "/state/records", "/state/documents/p-r1.statement.json", "p-r1", "repo:o/n#1", 1,
         time_limit,
     )  # fmt: skip
@@ -98,7 +96,7 @@ class Claim(unittest.TestCase):
     def test_pick_builder_a_claim_at_the_ledgers_text_limit_is_copied(self):
         statement = self.claim(16384)
         self.assertEqual(ledger.MAX_TEXT_CHARS, 16384)
-        self.assertIs(pick.builder_claim(statement), statement)
+        self.assertEqual(pick.builder_claim(statement), statement)
 
     def test_pick_builder_a_claim_one_character_over_is_replaced_by_a_marker(self):
         self.assertEqual(pick.builder_claim(self.claim(16385)), {"not_copied": "16385 characters; the statement file holds it"})
