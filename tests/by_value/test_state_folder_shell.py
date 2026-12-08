@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from treadle.core import ledger as ledger_core
+from treadle.core import state_folder as core
 from treadle.shell import state_folder as helper
 from treadle.shell.state_folder import Folder, StateFolderError
 
@@ -75,6 +76,13 @@ class OpeningTests(Base):
         with self.open_state().descend("clones", "repo") as folder:
             self.assertEqual(Path(folder.path), self.state / "clones" / "repo")
         self.assertTrue((self.state / "clones" / "repo").is_dir())
+
+    def test_a_runs_bulk_folder_is_reached_through_the_owned_bulk_area(self):
+        bulk = getattr(core, "BULK", None)
+        self.assertEqual(bulk, "bulk")
+        with self.open_state().descend(bulk, "pick-a", "pick-a-r1", "records") as folder:
+            self.assertEqual(Path(folder.path), self.state / "bulk" / "pick-a" / "pick-a-r1" / "records")
+        self.assertTrue((self.state / "bulk" / "pick-a" / "pick-a-r1" / "records").is_dir())
 
     def test_without_make_a_missing_folder_is_a_refusal_and_nothing_is_made(self):
         refusal = self.refusal(self.open_state().descend, "places", make=False)

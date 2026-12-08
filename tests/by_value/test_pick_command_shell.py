@@ -2,10 +2,12 @@
 checkout that is never run, no model, no real ledger.
 
 `main` is called with the fixture's settings. `pick_admission.treadle_checkout` is replaced to name the fixture's Treadle
-checkout; nothing else is replaced in production code. In this first form the loop is not there, so a pick that is
-admitted and started ends at `run_started_pick`, which raises `NotImplementedError`: the boundary reports exit 4.
+checkout, and `run_started_pick` by a double that raises `NotImplementedError`: these tests are of the boundary around
+the loop, which reports that with exit 4. A test that needs another loop replaces the double. The loop's own tests are
+in `test_pick_loop_shell.py`.
 """
 
+import dataclasses
 import io
 import json
 import os
@@ -68,12 +70,20 @@ def draws(*suffixes):
     return draw
 
 
+def no_loop(admitted, session):
+    """The double that stands in for the loop."""
+    raise NotImplementedError("no loop in this test")
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.base = Path(scratch.name).resolve()
         self.remade(item())
+        loop = mock.patch.object(shell, "run_started_pick", no_loop)
+        loop.start()
+        self.addCleanup(loop.stop)
         self.handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
 
     def remade(self, document):
@@ -151,14 +161,39 @@ class BeforeAnyStart(Base):
         self.assertIn("the ledger is damaged", errors)
         self.assertEqual(self.picks(), [])
 
-    def test_pick_command_a_damaged_ledger_folder_exits_four_or_three_by_its_cause_and_never_zero(self):
+    def test_pick_command_a_committed_marker_that_is_not_treadles_exits_three_and_starts_nothing(self):
+        """Pins unchanged behaviour: a ledger whose committed marker is not Treadle's is refused."""
         self.run_main(draw=draws("aaaaaaaa"))
-        marker = self.fixture.ledger / "LEDGER"
-        marker.write_text("not a ledger\n")
+        picks = self.picks()
+        self.assertEqual(picks, ["greet-aaaaaaaa"])
+        (self.fixture.ledger / "LEDGER").write_text("not a ledger\n")
+        git(self.fixture.ledger, "add", "LEDGER")
+        git(self.fixture.ledger, "commit", "-q", "-m", "damage")
         code, errors, out = self.run_main(draw=draws("bbbbbbbb"))
-        self.assertIn(code, (3, 4))
-        self.assertEqual(out, "")
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("did not make", errors)
         self.assertEqual(len(errors.splitlines()), 1, errors)
+        self.assertEqual(self.picks(), picks)
+
+    def test_pick_command_a_dirty_treadle_checkout_exits_three_and_makes_no_ledger(self):
+        """Pins unchanged behaviour: a dirty Treadle checkout is refused."""
+        (self.fixture.treadle / "untracked").write_text("x\n")
+        code, errors, out = self.run_main()
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("not clean", errors)
+        self.assertEqual(len(errors.splitlines()), 1, errors)
+        self.assertFalse(self.fixture.ledger.exists())
+
+    def test_pick_command_a_treadle_path_that_is_no_checkout_exits_three_and_makes_no_ledger(self):
+        """Pins unchanged behaviour: a path that is no checkout is refused."""
+        plain = self.base / "plain"
+        plain.mkdir()
+        self.fixture = dataclasses.replace(self.fixture, treadle=plain)
+        code, errors, out = self.run_main()
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("cannot be established", errors)
+        self.assertEqual(len(errors.splitlines()), 1, errors)
+        self.assertFalse(self.fixture.ledger.exists())
 
 
 class Starting(Base):

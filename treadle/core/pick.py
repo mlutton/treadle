@@ -149,6 +149,11 @@ def _call_at(item: dict, position: int) -> tuple[str, str, dict | None]:
     raise ValueError("the position is past the item's calls")
 
 
+def entry_at(item: dict, position: int) -> dict | None:
+    """The item's entry at a position of the pick's calls, None for the judge's. Raises ValueError past the calls."""
+    return _call_at(item, position)[2]
+
+
 def _run_id(progress: Progress) -> str | LocalFailure:
     made = pick_ids.make_run_id(progress.pick_id, progress.ordinal)
     if isinstance(made, pick_ids.Refusal):

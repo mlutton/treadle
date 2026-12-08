@@ -7,7 +7,11 @@ facts of each call, hands them to these functions and carries out the answers. T
 - `command_call`, `command_plan`, `plan_for`: the Shuttle call of a fact, a step or a check, and which reach plan serves
   a call;
 - `place_from` and `reference_file`: the two values `pick.RunFacts` and `pick.SentReference` leave to the shell;
-- `first_refusal`: which of two refusals one run produced goes on to `next_action`;
+- `expected_stdout`, `bulk_names` and `place_changed`: what a call is compared with, where its files go and whether
+  its place changed;
+- `judge_checks` and `judge_sent`: what the judge's instruction is told of the checks, and what is recorded as sent;
+- `first_refusal` and `run_refusal`: which of the refusals one run produced goes on to `next_action`;
+- `keeps_evidence`: whether there is a call to keep a closing commit and an inventory of;
 - `returned` and `unreturned_continues`: whether Shuttle's record proves the run's box was seen empty, and the local
   failure for a verdict that would go on without that proof;
 - `exit_for`: the exit of the command for each way it ends, the table below;
@@ -122,6 +126,50 @@ def command_call(
     )
 
 
+def expected_stdout(phase: str, entry: Mapping | None) -> str | None:
+    """The standard output a call must give: a starting fact's own expectation, None for any other call."""
+    return entry["expect"]["stdout"] if phase == pick.FACT else None
+
+
+@dataclass(frozen=True)
+class BulkNames:
+    """The names of one run's files below the pick's bulk folder: its documents and records folders, as paths, and the
+    name of the judge's statement file in the documents folder."""
+
+    documents_at: str
+    records_at: str
+    statement: str
+
+
+def bulk_names(run_id: str) -> BulkNames:
+    return BulkNames(f"{run_id}/{shuttle.DOCUMENTS}", f"{run_id}/{shuttle.RECORDS}", f"{run_id}.statement.json")
+
+
+# The judge
+
+
+def judge_checks(checks: Sequence[pick.CheckRecord], tails: Mapping[str, str]) -> list[dict]:
+    """The checks as `pick_judge.judge_instruction` takes them, in order: each with the output tail of its own run,
+    from `tails` by request id."""
+    return [{"name": check.name, "exit_code": check.exit_code, "output_tail": tails[check.request_id]} for check in checks]
+
+
+def judge_sent(
+    route: pick_routing.RoleRoute, instruction: str, references: Sequence[shuttle.Reference], cabinet: str
+) -> pick.Sent | Failure:
+    """What is recorded as sent with the judge's call: the instruction's hash, each reference with its file relative to
+    the cabinet, and the routing entry with what it routed to. The failure of `reference_file` passes through."""
+    sent = []
+    for reference in references:
+        relative = reference_file(reference.path, cabinet)
+        if isinstance(relative, Failure):
+            return relative
+        sent.append(pick.SentReference(reference.name, relative, reference.sha256, reference.size))
+    entry = route.entry
+    routed_to = pick.RoutedTo(entry.vendor, entry.model, entry.effort)
+    return pick.Sent(shuttle.sha256_text(instruction), tuple(sent), entry.sha256, routed_to)
+
+
 # What the shell keeps for the outcome
 
 
@@ -143,6 +191,11 @@ def reference_file(path: str, cabinet: str) -> str | Failure:
     if isinstance(relative, state_folder.Refusal):
         return fail("reference_outside_cabinet", f"the reference {path!r} is not a file of the cabinet {cabinet!r}")
     return relative
+
+
+def place_changed(opening: str, closing: str | None) -> bool:
+    """Whether a run changed its place: a closing commit is there and is not the opening one."""
+    return closing is not None and closing != opening
 
 
 # One run, two refusals
@@ -168,6 +221,20 @@ def first_refusal(first: object | None, second: object | None) -> object | None:
     if first is None or second is None:
         return first if second is None else second
     return second if refusal_exit(first) != EXIT_LOCAL and refusal_exit(second) == EXIT_LOCAL else first
+
+
+def run_refusal(recheck: object | None, closing: object | None, kept: object | None) -> object | None:
+    """The one refusal of a run that goes on to `next_action`: the recheck's, which means no call was made, else
+    `first_refusal` of the closing claim's and the inventory's. `kept` is what keeping the inventory gave: its pointer,
+    its refusal, or None when none was tried."""
+    if recheck is not None:
+        return recheck
+    return first_refusal(closing, kept if isinstance(kept, pick_inventory.Refusal) else None)
+
+
+def keeps_evidence(verdict: shuttle.PickVerdict | None) -> bool:
+    """Whether there is a call to keep evidence of: a verdict, and not the seam's local failure."""
+    return verdict is not None and verdict.decision != shuttle.LOCAL_FAILURE
 
 
 # The run's return

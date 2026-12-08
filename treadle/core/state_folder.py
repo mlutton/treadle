@@ -5,7 +5,8 @@ removes; it asks this module what a name may be, what a relative path is made of
 a folder that was found, and what a removal may enter. A path is carried as text.
 
 The state folder is the one the ledger's settings name (`TREADLE_STATE`). Under it, `clones/`,
-`places/` and `locks/` are Treadle's own; nothing else is assumed. Every refusal is a `Refusal`
+`places/`, `locks/` and
+`bulk/` (what each run of a pick keeps) are Treadle's own; nothing else is assumed. Every refusal is a `Refusal`
 with a fixed `kind`, a `code` and a one-line message.
 """
 
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from treadle.core import ledger
 
 UNSAFE, FAILED = "unsafe", "failed"
+BULK = "bulk"  # below the state folder: `bulk/<pick id>/<run id>/` holds a run's records, documents and inventory
 
 NAME_BYTES = 255  # the longest name a folder entry may have on the file systems Treadle runs on
 MODE_TYPE_MASK = 0o170000
