@@ -289,6 +289,25 @@ class RepositoriesTests(unittest.TestCase):
         self.assertEqual(("/items/fixture",), core.worked_on_candidates(fixture.admitted.source, repositories, "/items/"))
 
 
+class ShuttleAgainTests(unittest.TestCase):
+    def test_pick_admission_shuttle_is_asked_again_by_admissions_rules_and_must_not_have_moved(self):
+        recheck = getattr(core, "recheck_shuttle", None)
+        self.assertIsNotNone(recheck)
+        same = checkout(SHUTTLE, COMMIT_B, package=True)
+        self.assertIsNone(recheck(same, COMMIT_B))
+        for code, found in (
+            ("shuttle_moved", checkout(SHUTTLE, COMMIT_A, package=True)),
+            ("source_checkout_dirty", checkout(SHUTTLE, COMMIT_B, clean=False, package=True)),
+            ("source_checkout_dirty", checkout(SHUTTLE, package=True, git=core.GitFacts(SHUTTLE, COMMIT_B, True, ("later.py",)))),
+            ("source_head_unreadable", checkout(SHUTTLE, None, package=True)),
+            ("shuttle_path_not_checkout", checkout(SHUTTLE, COMMIT_B, package=False)),
+            ("shuttle_path_absent", checkout(SHUTTLE, kind="missing", git=None)),
+        ):
+            refusal = recheck(found, COMMIT_B)
+            self.assertIsNotNone(refusal, code)
+            self.assertEqual((refusal.code, refusal.exit_code), (code, 4))
+
+
 class RootsTests(unittest.TestCase):
     def test_pick_admission_the_cabinet_may_not_overlap_the_worked_on_folder_or_either_checkout(self):
         self.assertEqual(

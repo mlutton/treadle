@@ -354,10 +354,11 @@ class WhatIsKept(Base):
 
 
 class Rechecks(Base):
-    def test_pick_loop_the_references_then_the_reach_are_checked_again_immediately_before_each_call(self):
+    def test_pick_loop_shuttle_then_the_references_then_the_reach_are_checked_again_before_each_call(self):
         self.make(four())
-        call = getattr(shell, "run_pick_call", None)
+        call, look = getattr(shell, "run_pick_call", None), getattr(shell, "look_at_checkout", None)
         self.assertIsNotNone(call)
+        self.assertIsNotNone(look)
         seen = []
 
         def noting(word, real):
@@ -371,9 +372,35 @@ class Rechecks(Base):
             mock.patch.object(pick_routing, "recheck_references", noting("references", pick_routing.recheck_references)),
             mock.patch.object(pick_reach, "recheck_reach", noting("reach", pick_reach.recheck_reach)),
             mock.patch.object(shell, "run_pick_call", noting("call", call)),
+            mock.patch.object(shell, "look_at_checkout", noting("shuttle", look)),
         ):
             self.assertEnded(self.run_main(), "pass", 4)
-        self.assertEqual(seen, ["references", "reach", "call"] * 4)
+        self.assertEqual(seen, ["shuttle", "references", "reach", "call"] * 4)
+
+    def commit_to_shuttle(self):
+        (self.fixture.shuttle / "later.txt").write_text("later\n")
+        git(self.fixture.shuttle, "add", "later.txt")
+        git(self.fixture.shuttle, "commit", "-q", "-m", "later")
+
+    def test_pick_loop_a_new_commit_in_shuttles_checkout_after_admission_stops_before_any_run(self):
+        self.make(four())
+
+        def draw():
+            self.commit_to_shuttle()
+            return "aaaaaaaa"
+
+        self.assertStopped(self.run_main(draw=draw), [("running", False)], 0, "shuttle_moved")
+
+    def test_pick_loop_shuttles_checkout_made_dirty_during_a_pick_stops_before_the_next_run(self):
+        self.make(four())
+
+        def dirty(result):
+            (self.fixture.shuttle / "untracked.txt").write_text("x\n")
+
+        with self.changed_verdict(1, dirty):
+            got = self.run_main()
+        (self.fixture.shuttle / "untracked.txt").unlink()  # a dirty checkout would refuse the second start at admission
+        self.assertStopped(got, [*settled(1), ("running", False)], 1, "source_checkout_dirty")
 
     def test_pick_loop_a_reference_changed_after_admission_stops_before_the_judge_runs(self):
         self.make(four())

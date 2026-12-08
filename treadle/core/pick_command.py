@@ -30,6 +30,9 @@ Where two rows could both apply, the first of this order wins, which is the orde
 A fact the shell could not look at because an earlier one refused is passed as None. `check_admission`
 reaches it only when nothing before it refused, which would be a mistake in the shell, and raises
 ValueError.
+
+`recheck_shuttle` asks the Shuttle rows again during a pick, before each call: every call starts Shuttle afresh from
+that checkout, and the outcome names one commit for it.
 """
 
 from collections.abc import Mapping, Sequence
@@ -232,6 +235,22 @@ def _dirty_refusal(label: str, checkout: Checkout) -> Refusal | None:
     git = checkout.git
     if not isinstance(git, GitFacts) or git.clean is not True or ignored_code(git) is not False:
         return refuse("source_checkout_dirty", f"{label} is not clean, or could not be checked (code is read from a clean checkout only): {checkout.path}")
+    return None
+
+
+def recheck_shuttle(shuttle: Checkout, admitted_commit: str) -> Refusal | None:
+    """None when Shuttle's checkout is still what admission took: its root, clean by admission's rules and at
+    `admitted_commit`. Else the refusal, exit 4: the run is not started."""
+    refusal = (
+        _shuttle_refusal(shuttle.path, shuttle)
+        or _head_refusal(SHUTTLE_NAME, shuttle)
+        or _dirty_refusal(SHUTTLE_NAME, shuttle)
+    )
+    if refusal is not None:
+        return refuse(refusal.code, refusal.message, LOCAL_EXIT)
+    if shuttle.git.head != admitted_commit:
+        message = f"{SHUTTLE_NAME} is no longer at the commit the pick was admitted with ({admitted_commit}): {shuttle.path}"
+        return refuse("shuttle_moved", message, LOCAL_EXIT)
     return None
 
 

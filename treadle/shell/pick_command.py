@@ -14,7 +14,7 @@ a stop, an unexpected error and `KeyboardInterrupt` as one line on standard erro
 already committed keeps its outcome; the lock the session held is released as the stack unwinds.
 
 `run_started_pick` is the loop. For each call `pick.next_action` names it commits the running line, makes the run's
-bulk folders and place, checks the references and the reach again, calls Shuttle, keeps the closing commit and the
+bulk folders and place, checks Shuttle's checkout, the references and the reach again, calls Shuttle, keeps the closing commit and the
 inventory, commits the settled line and removes the place; at the end it commits the outcome. A local failure the loop
 finds as a value is raised as `LoopFailed`; what an effect raises by itself goes on as it is. The boundary reports
 either with exit 4, and what was committed stays: the next pick on the line reports the places left.
@@ -39,6 +39,7 @@ from treadle.core import pick_routing as routing
 from treadle.core import schema as schema_core
 from treadle.core.state_folder import BULK
 from treadle.shell import pick_admission, pick_inventory, pick_places, pick_reach, pick_recovery, pick_routing, schema, state_folder
+from treadle.shell.checkout_facts import look_at_checkout
 from treadle.shell.ledger import WriteRefused
 from treadle.shell.pick_session import PickSession, append_running, exit_for_start_error, finish_pick
 from treadle.shell.shuttle import run_pick_call
@@ -167,6 +168,9 @@ def run_call(
                     call = core.command_call(entry, run.phase, values.item.thread, values.item.round, run.run_id, str(place), records.path, plan)
                     sent = pick.Sent()
                 expected = core.expected_stdout(run.phase, entry)
+                moved = admission.recheck_shuttle(look_at_checkout(values.shuttle_root, True), values.shuttle_commit)
+                if moved is not None:
+                    raise LoopFailed(moved.code, moved.message)
                 # The two rechecks and the call, with nothing between them.
                 recheck = pick_routing.recheck_references(call.references) or pick_reach.recheck_reach(plan)
                 verdict = None if recheck else run_pick_call(call, values.shuttle_root, records, documents, expected_stdout=expected)
