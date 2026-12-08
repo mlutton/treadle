@@ -1,4 +1,8 @@
-"""The Treadle command line."""
+"""The Treadle command line: `validate`, `place` and `pick`.
+
+Exit codes. `validate`: 0 the file has the shape, 1 it does not, 2 it cannot be read as JSON. `place`: 0 the place was
+made, 1 it could not be. `pick`: those of `treadle.core.pick_loop`'s table (0 to 4). Wrong arguments are 2.
+"""
 
 import os
 import sys

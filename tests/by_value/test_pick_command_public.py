@@ -66,7 +66,8 @@ def waiting(sample="plain-ended-by-itself"):
 
 def git(folder, *args):
     return subprocess.run(
-        ["git", *args], cwd=folder, env=ledger_core.git_environment(os.environ, os.devnull), check=True, capture_output=True, text=True
+        ["git", *args], cwd=folder, env=ledger_core.git_environment(os.environ, os.devnull), check=True, capture_output=True,
+        text=True, timeout=harness.COMMAND_TIMEOUT_SECONDS,
     ).stdout.strip()
 
 
@@ -98,8 +99,12 @@ class Base(unittest.TestCase):
 
         def end():
             if process.poll() is None:
+                process.terminate()  # the command stops its own stand-in on SIGTERM
+            try:
+                process.communicate(timeout=WAIT_SECONDS)
+            except subprocess.TimeoutExpired:
                 process.kill()
-            process.communicate(timeout=WAIT_SECONDS)
+                process.communicate(timeout=WAIT_SECONDS)
 
         self.addCleanup(end)
         return process
@@ -126,8 +131,9 @@ class Base(unittest.TestCase):
         process = self.start()
         pick_id, marker = self.wait_in_run(process, 2)
         process.kill()
+        process.wait(timeout=WAIT_SECONDS)
+        harness.release_wait(marker)  # before anything can fail: nothing else would end the orphaned stand-in
         self.assertEqual(self.finish(process)[0], -signal.SIGKILL)
-        harness.release_wait(marker)
         record = self.record(pick_id, 2)
         deadline = time.monotonic() + WAIT_SECONDS
         while not record.exists() and time.monotonic() < deadline:
@@ -232,8 +238,10 @@ class Refusals(Base):
         self.make([ran(), judged("assumed")])
         self.assertEqual(self.command()[0], 1)
         pick_id = self.one_pick()
+        before = self.states(pick_id)
+        self.assertEqual(before[-1], ENDED)
         self.assertFailed(self.command(), 3, "the pick was not started")
-        self.assertEqual(self.picks(), [pick_id])
+        self.assertEqual((self.picks(), self.states(pick_id)), ([pick_id], before))
 
 
 class LocalFailures(Base):
@@ -243,17 +251,20 @@ class LocalFailures(Base):
         pick_id = self.one_pick()
         name = git(self.fixture.ledger, "rev-parse", "HEAD:LEDGER")
         (self.fixture.ledger / ".git/objects" / name[:2] / name[2:]).unlink()
+        lines = self.fixture.ledger / "picks" / pick_id / "lines.jsonl"
+        before = lines.read_bytes()
         self.assertFailed(self.command(), 4, "bad object")
-        self.assertEqual(self.picks(), [pick_id])
+        self.assertEqual((self.picks(), lines.read_bytes()), ([pick_id], before))
 
     @NOT_ROOT
     def test_pick_public_a_start_commit_that_cannot_be_written_exits_four(self):
         self.make([ran(), judged()])
         self.assertEqual(self.command()[0], 0)
         pick_id = self.one_pick()
+        before = self.states(pick_id)
         self.narrowed(self.fixture.ledger / "picks", 0o555)
         self.assertFailed(self.command(), 4, "the pick was not started")
-        self.assertEqual(self.picks(), [pick_id])
+        self.assertEqual((self.picks(), self.states(pick_id)), ([pick_id], before))
 
     def test_pick_public_bulk_folders_that_cannot_be_made_exit_four(self):
         self.make([])
@@ -471,14 +482,16 @@ class CrashAndRecovery(Base):
         old = self.crash()
         remove, seen = place_shell.remove_place, []
 
-        def head_and_picks():
-            return git(self.fixture.ledger, "rev-parse", "HEAD"), self.picks()
+        def written():
+            """The ledger's commit, its uncommitted changes and what is under the state folder's bulk and places."""
+            state = [str(path) for name in ("bulk", "places") for path in sorted((self.fixture.state / name).rglob("*"))]
+            return git(self.fixture.ledger, "rev-parse", "HEAD"), git(self.fixture.ledger, "status", "--porcelain"), state
 
         def paused(state, place_id):
             if place_id == f"{old}-r1":  # recovery's call; each run's own cleanup calls this too
-                before = head_and_picks()
+                before = written()
                 second = self.command()
-                seen.append((second, before, head_and_picks()))
+                seen.append((second, before, written()))
             return remove(state, place_id)
 
         errors, out = io.StringIO(), io.StringIO()
