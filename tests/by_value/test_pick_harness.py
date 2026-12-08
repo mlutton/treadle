@@ -182,6 +182,19 @@ class TheFixture(Base):
         self.assertEqual(git(fixture.treadle, "status", "--porcelain"), "", "running the command leaves the checkout clean")
 
 
+    def test_start_pick_command_gives_the_same_exit_and_output_as_run_pick_command_without_waiting(self):
+        start = getattr(harness, "start_pick_command", None)
+        self.assertIsNotNone(start)
+        fixture = self.fixture([])
+        for argv in (["validate", "item", str(fixture.item)], ["no-such-command"]):
+            waited = harness.run_pick_command(fixture, argv)
+            process = start(fixture, argv)
+            self.processes.append(process)
+            self.assertEqual(os.getsid(process.pid), process.pid, "its own session")
+            out, err = process.communicate(timeout=60)
+            self.assertEqual((process.returncode, out, err), (waited.exit, waited.stdout, waited.stderr), argv)
+
+
 class TheStandIn(Base):
     def records(self, document) -> Path:
         return Path(json.loads(Path(document).read_text())["records_location"])

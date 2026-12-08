@@ -127,6 +127,18 @@ class TheCalls(unittest.TestCase):
         self.assertEqual(action.kind, pick_ids_refusal_code(long_id))
 
 
+class TheEntryAtAPosition(unittest.TestCase):
+    def test_pick_transitions_the_entry_at_a_position_is_the_items_own_and_none_for_the_judge(self):
+        entry_at = getattr(pick, "entry_at", None)
+        self.assertIsNotNone(entry_at)
+        entries = [ITEM["starting_facts"][0], *ITEM["steps"], *ITEM["checks"]]
+        for position, entry in enumerate(entries):
+            self.assertIs(entry_at(ITEM, position), entry, position)
+        self.assertIsNone(entry_at(ITEM, JUDGE_AT))
+        with self.assertRaises(ValueError):
+            entry_at(ITEM, JUDGE_AT + 1)
+
+
 def pick_ids_refusal_code(pick_id):
     from treadle.core import pick_ids
 

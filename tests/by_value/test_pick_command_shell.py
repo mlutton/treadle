@@ -2,8 +2,9 @@
 checkout that is never run, no model, no real ledger.
 
 `main` is called with the fixture's settings. `pick_admission.treadle_checkout` is replaced to name the fixture's Treadle
-checkout; nothing else is replaced in production code. In this first form the loop is not there, so a pick that is
-admitted and started ends at `run_started_pick`, which raises `NotImplementedError`: the boundary reports exit 4.
+checkout, and `run_started_pick` by a double that raises `NotImplementedError`: these tests are of the boundary around
+the loop, which reports that with exit 4. A test that needs another loop replaces the double. The loop's own tests are
+in `test_pick_loop_shell.py`.
 """
 
 import dataclasses
@@ -69,12 +70,20 @@ def draws(*suffixes):
     return draw
 
 
+def no_loop(admitted, session):
+    """The double that stands in for the loop."""
+    raise NotImplementedError("no loop in this test")
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.base = Path(scratch.name).resolve()
         self.remade(item())
+        loop = mock.patch.object(shell, "run_started_pick", no_loop)
+        loop.start()
+        self.addCleanup(loop.stop)
         self.handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
 
     def remade(self, document):

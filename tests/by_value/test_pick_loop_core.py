@@ -273,5 +273,70 @@ class Text(unittest.TestCase):
         self.assertEqual((core.abandoned_lines([]), core.left_lines([])), ([], []))
 
 
+def route():
+    entry = pick_routing.Entry("stand-in", "judge.py", "vendor", "model", "effort", 60, "e" * 64)
+    return pick_routing.RoleRoute("judge", entry, {})
+
+
+def reference(name, path):
+    return shuttle.Reference(name, path, name[0] * 64, 3)
+
+
+class TheCallsOwnValues(unittest.TestCase):
+    def named(self, name):
+        found = getattr(core, name, None)
+        self.assertIsNotNone(found, name)
+        return found
+
+    def test_pick_loop_only_a_fact_has_an_expected_standard_output(self):
+        expected = self.named("expected_stdout")
+        fact = {"expect": {"exit_code": 0, "stdout": "yes\n"}}
+        self.assertEqual(expected(pick.FACT, fact), "yes\n")
+        self.assertIsNone(expected(pick.FACT, {"expect": {"exit_code": 0, "stdout": None}}))
+        for phase in (pick.STEP, pick.CHECK, pick.JUDGE):
+            self.assertIsNone(expected(phase, None), phase)
+
+    def test_pick_loop_a_runs_files_are_below_its_own_folder(self):
+        names = self.named("bulk_names")("greet-aaaaaaaa-r2")
+        self.assertEqual(
+            (names.documents_at, names.records_at, names.statement),
+            ("greet-aaaaaaaa-r2/documents", "greet-aaaaaaaa-r2/records", "greet-aaaaaaaa-r2.statement.json"),
+        )
+
+    def test_pick_loop_the_place_changed_only_when_a_closing_commit_differs_from_the_opening(self):
+        changed = self.named("place_changed")
+        self.assertTrue(changed("a" * 40, "b" * 40))
+        self.assertFalse(changed("a" * 40, "a" * 40))
+        self.assertFalse(changed("a" * 40, None))
+
+    def test_pick_loop_the_judges_checks_are_in_order_each_with_its_own_runs_tail(self):
+        checks = self.named("judge_checks")
+        records = (pick.CheckRecord("first", "p-r2", 0, True), pick.CheckRecord("second", "p-r3", 1, False))
+        self.assertEqual(
+            checks(records, {"p-r1": "a step", "p-r2": "one", "p-r3": "two"}),
+            [{"name": "first", "exit_code": 0, "output_tail": "one"}, {"name": "second", "exit_code": 1, "output_tail": "two"}],
+        )
+        self.assertEqual(checks((), {}), [])
+
+    def test_pick_loop_what_the_judge_was_sent_names_the_references_relative_to_the_cabinet(self):
+        sent = self.named("judge_sent")
+        made = sent(route(), "Judge.\n", (reference("a-what", "/cab/roles/judge/what.md"),), "/cab")
+        self.assertEqual(
+            made,
+            pick.Sent(
+                shuttle.sha256_text("Judge.\n"),
+                (pick.SentReference("a-what", "roles/judge/what.md", "a" * 64, 3),),
+                "e" * 64,
+                pick.RoutedTo("vendor", "model", "effort"),
+            ),
+        )
+
+    def test_pick_loop_a_reference_outside_the_cabinet_passes_its_failure_through(self):
+        sent = self.named("judge_sent")
+        references = (reference("a-in", "/cab/in.md"), reference("b-out", "/elsewhere/out.md"))
+        made = sent(route(), "Judge.\n", references, "/cab")
+        self.assertEqual(made.kind, "reference_outside_cabinet")
+
+
 if __name__ == "__main__":
     unittest.main()

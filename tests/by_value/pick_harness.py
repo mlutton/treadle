@@ -7,8 +7,8 @@ a Treadle checkout (a copy of `treadle/` in a new Git repository, committed) and
 second repository, committed). The stand-in starts no box, no program and no model; its scenario
 (see its docstring) says what each run it is asked for returns.
 
-`run_pick_command` starts `python -m treadle <argv>` from the Treadle checkout with the fixture's
-environment, so the command finds the stand-in through `TREADLE_SHUTTLE`. Every environment is
+`run_pick_command` (and `start_pick_command`, which does not wait) starts `python -m treadle <argv>` from the Treadle
+checkout with the fixture's environment, so the command finds the stand-in through `TREADLE_SHUTTLE`. Every environment is
 built with `treadle.core.ledger.git_environment`.
 
 Decisions are values (`check_relative_name`, `check_scenario`); the rest makes folders and starts processes.
@@ -168,6 +168,16 @@ def run_pick_command(fixture: PickFixture, argv: list[str]) -> CommandResult:
         capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS,
     )
     return CommandResult(result.returncode, result.stdout, result.stderr)
+
+
+def start_pick_command(fixture: PickFixture, argv: list[str]) -> subprocess.Popen:
+    """Start what `run_pick_command` runs (same program, folder and environment) without waiting for it.
+
+    Its own session, so a test can signal the whole group. The caller waits for it and closes its pipes."""
+    return subprocess.Popen(
+        [sys.executable, "-B", "-m", "treadle", *argv], cwd=fixture.treadle, env=fixture.environ,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    )
 
 
 def start_stand_in(fixture: PickFixture, document: Path) -> subprocess.Popen:
