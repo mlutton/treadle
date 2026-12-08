@@ -28,6 +28,7 @@ are at version 1 and may change.
 - `treadle/core/place.py` and `treadle/shell/place.py`: working clones and places. In the state folder, `clones/` holds one bare clone per repository form (`repo:<owner>/<name>` or `fixture:<path>`) and `places/` one fresh place per run. A place is made by `git init` and a fetch of one commit, never by cloning a clone, so it shows no reference and no commit of another pick. After a run the closing commit the record names is fetched, by its id, into the clone under `refs/treadle/run/<run id>`, and the reference is checked to lead to that commit. A finished place is deleted, and places an abandoned pick left are swept; removal stays inside `places/` and never follows a link. The core decides (forms, folders, reference names, the guard, what to remove); the shell runs git and removes.
 - `treadle/core/pick_reach.py` and `treadle/shell/pick_reach.py`: what a run may see beyond its place and references. An item's support folder and `may_see` folders are resolved under the item root; every component from the root through each folder must be a plain folder (no link, nothing missing or unreadable), none may overlap the ledger, state folder, cabinet, Treadle or Shuttle checkouts or a worked-on root in either direction, nor be or hold the box's own folders (`/tmp`, `/proc`, `/dev`) or the user's home or runtime folder, and the support folder must hold the stand-in's script as a regular file directly inside it. The shell opens the root by its real path and each name below it without following a link, and reports kinds and identities; the core refuses at admission (exit 3) or, when the same facts read differently or cannot be read again before a run, refuses the run (exit 4). The extra visible list holds the support and `may_see` folders only, and is left out when empty.
 - `treadle/core/state_folder.py` and `treadle/shell/state_folder.py`: the one way Treadle works under its state folder (`TREADLE_STATE`: `clones/`, `places/`, `locks/`). The core decides: whether a name is one plain entry name, whether a path stays inside the folder, what a found entry means, what a removal may enter, which lock failure means the lock is taken. The shell does the effects. The state folder's own path is made absolute once, with any link in it resolved; from there every part of it, and every folder below it, is opened without following a link, relative to the descriptor of the one above, and a folder on another device or mount than the state folder's is refused (so Treadle needs the mount id readable, from `/proc`, for every operation under the state folder, and refuses the operation when it is not; a deliberate separate mount for `clones/`, `places/` or `locks/` is refused too). Files are opened without following a link, and removal works on a descriptor, with a device and mount check, and unlinks a link as itself. Its operations raise a `StateFolderError` with a fixed `kind` and code and a one-line message; the one exception is making a name that is already there, which raises `FileExistsError` so a place id is never reused. Git still runs by path in clones and places. `tests/by_value/test_the_shell_leaves_the_state_folder_to_the_helper.py` reads every other shell module. A module may import only the modules on its list; `os`, `os.path`, `pathlib`, `shutil`, `tempfile`, `fcntl` and the built-in `open` need an entry for that module, with a reason (the entries, and the list of calls below, are data files in `tests/by_value/shell_guard_data/`, one JSON file for each shell module, named for it, such as `treadle.shell.ledger.json`; a new module's entries go in a new file of that name, and the test's docstring says what a file holds); an entry for a name its module does not import, or would not be refused anything without, fails the test. In every module, with an entry or not, each call that reaches the file system must be on an exact list, with a reason its path is not under the state folder (or saying that nothing yet holds it there). Path methods are judged by name on any receiver, so an ordinary `.open()`, `.replace()` or `.copy()` on something else needs a listed call too. It guards against plain and aliased use in shell code; it is not the boundary against a hostile path, which is the helper's own refusals at run time. Its header says what else it does not claim.
+- `treadle/shell/pick_command.py` and `treadle/core/pick_loop.py`: the pick command ("The pick command", below) and its loop. The core decides what each call is made of, which refusal goes on, the exit of each way the command ends and the lines it prints; the shell carries the pick out, call by call, and commits it.
 - A command that says whether a file has the shape:
 
 ```
@@ -53,6 +54,41 @@ python3 -m treadle place <item file> <folder>
 
 The destination folder must not exist. The example items and fixtures are in
 `samples/`.
+
+## The pick command
+
+```
+python3 -m treadle pick <item file>
+```
+
+It runs one pick of an item from its first call to its committed outcome. It
+reads four settings from the environment: `TREADLE_LEDGER`, `TREADLE_STATE`,
+`TREADLE_CABINET` and `TREADLE_SHUTTLE`; the cabinet may also hold
+`repositories.json`. What each must be is under "Admitting a pick" below.
+
+Exit codes:
+
+- 0: the outcome is committed, the pick was judged a pass and the path was printed.
+- 1: the outcome is committed, the pick ended any other way and the path was printed.
+- 2: the arguments are wrong; nothing was started.
+- 3: the pick was refused before it started: the item, a setting or another input is refused, or the line of work cannot be taken (it is open or held, a value for it is refused, or its lock cannot be set up).
+- 4: a local failure: the command could not carry on or could not report. What was committed stays. It covers, among others, a failure of the ledger, the state folder or a place; a reference, a reach folder or Shuttle's checkout that changed after the pick started; a call to Shuttle that could not be made; an outcome that could not be committed; a stop signal; and an outcome that is committed but whose path could not be printed.
+
+On standard output it prints one line, only for exit 0 and 1: the outcome file's
+path relative to the ledger. On standard error, besides the one line that says
+why it refused or failed, it prints `Abandoned pick: <pick id>` for each earlier
+unfinished pick on the line that the start abandoned, and `Place left: <place id>
+<reason>` for each place it did not remove. The reasons are `no_settlement`,
+`removal_refused`, `uncertain_history` and `active_elsewhere`. A standard error
+that cannot be written does not change the exit code.
+
+SIGINT and SIGTERM while the command's handlers are installed give exit 4. Before
+they are installed, and after the earlier handlers are put back (even with the
+outcome already committed), the signal ends the process itself.
+
+Limits for now: a step done by a role is refused. The only route adapter is the
+stand-in, and Treadle asks Shuttle for the command driver only. The item's
+`outside` text is advice written into the judge's instruction; nothing checks it.
 
 ## Coding standards
 

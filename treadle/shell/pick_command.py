@@ -8,18 +8,22 @@ The one injectable argument is `draw_suffix`, a function with no argument that g
 pick id; by default it is `secrets.token_hex(4)`. A suffix is drawn again only when the start refuses it as already
 used (`WriteRefused` with code `pick_exists`); five used suffixes in a row end the command.
 
+Standard error is written only through `to_stderr`, which does nothing when the stream is missing or cannot be
+written, so the exit already decided stands. A standard output that is missing or cannot be written when the outcome's
+path is due is exit 4.
+
 SIGINT and SIGTERM, while `main` runs, raise `PickStopped` (a `BaseException`, so no `except Exception` swallows it);
-the handlers that were installed before are put back when `main` returns, however it returns. The boundary reports
-a stop, an unexpected error and `KeyboardInterrupt` as one line on standard error, and exits 4. A pick that is
-already committed keeps its outcome; the lock the session held is released as the stack unwinds.
+the handlers that were installed before are put back when `main` returns, however it returns; a previous handler of
+`None` is put back as `SIG_DFL`, and a signal that lands between the two restores can leave `on_stop` installed after
+`main` returns. The boundary reports a stop, an unexpected error and `KeyboardInterrupt` as one line on standard error,
+and exits 4. A pick that is already committed keeps its outcome; the lock the session held is released as the stack
+unwinds.
 
 `run_started_pick` is the loop. For each call `pick.next_action` names it commits the running line, makes the run's
 bulk folders and place, checks Shuttle's checkout, the references and the reach again, calls Shuttle, keeps the closing commit and the
 inventory, commits the settled line and removes the place; at the end it commits the outcome. A local failure the loop
 finds as a value is raised as `LoopFailed`; what an effect raises by itself goes on as it is. The boundary reports
 either with exit 4, and what was committed stays: the next pick on the line reports the places left.
-
-The command is not connected to the public dispatch.
 """
 
 import secrets
@@ -196,7 +200,7 @@ def run_call(
         append_running(session, or_fail(line))
     left = pick_places.clean_place(book, pick_id, run.run_id, state)
     if left is not None:
-        sys.stderr.write(core.left_line(*left))
+        to_stderr(core.left_line(*left))
     facts = pick.RunFacts(
         run.run_id, sent, core.place_from(previous, values.document["place"]), opening, verdict, refusal, equal
     )
@@ -209,9 +213,9 @@ def run_started_pick(admitted: pick_admission.Admitted, session: PickSession) ->
     values, book = admitted.values, admitted.ledger
     pick_id = session.pick.pick
     for text in core.abandoned_lines(session.abandoned):
-        sys.stderr.write(text)
+        to_stderr(text)
     for text in core.left_lines(pick_recovery.recover_abandoned_places(book, admitted.state, session.abandoned)):
-        sys.stderr.write(text)
+        to_stderr(text)
     action = or_fail(pick.next_action(values.document, pick.Progress(pick_id), None))
     runs: list[pick.RunFacts] = []
     tails: dict[str, str] = {}
@@ -233,23 +237,36 @@ def run_started_pick(admitted: pick_admission.Admitted, session: PickSession) ->
     return action, core.outcome_path(pick_id)
 
 
+def to_stderr(text: str) -> None:
+    """Write `text` to standard error as given. A stream that is missing or cannot be written is nothing to do."""
+    if sys.stderr is None:
+        return
+    try:
+        sys.stderr.write(text)
+    except (OSError, ValueError):
+        pass
+
+
 def say(text: str) -> None:
     """One line on standard error."""
-    sys.stderr.write(ledger_core.one_line(text) + "\n")
+    to_stderr(ledger_core.one_line(text) + "\n")
 
 
 def print_pick_result(path: str, ending: pick.End) -> int:
     """Write the outcome's path and a newline to standard output and flush it; return the command's exit.
 
-    A failure to write or flush is a local failure, exit 4, whatever the ending's own exit was; bytes may have been
-    written before the flush failed."""
-    try:
-        sys.stdout.write(core.path_line(path))
-        sys.stdout.flush()
-    except (OSError, ValueError) as error:
-        say(f"the outcome is committed at {path} but its path could not be printed: {error}")
-        return core.exit_for(core.UNPUBLISHED)
-    return core.exit_for(core.COMMITTED, ending.pick_exit)
+    A failure to write or flush, or no standard output at all, is a local failure, exit 4, whatever the ending's own
+    exit was; bytes may have been written before the flush failed."""
+    problem: object = "there is no standard output"
+    if sys.stdout is not None:
+        try:
+            sys.stdout.write(core.path_line(path))
+            sys.stdout.flush()
+            return core.exit_for(core.COMMITTED, ending.pick_exit)
+        except (OSError, ValueError) as error:
+            problem = error
+    say(f"the outcome is committed at {path} but its path could not be printed: {problem}")
+    return core.exit_for(core.UNPUBLISHED)
 
 
 def run_command(argv: list[str], environ: Mapping[str, str], draw_suffix: Callable[[], str] | None) -> int:
