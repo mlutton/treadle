@@ -320,6 +320,24 @@ class WhatIsKept(Base):
         for path in documents:
             self.assertNotIn("environment", json.loads(path.read_text()), path.name)
 
+    def test_pick_loop_each_run_is_shown_the_support_and_declared_folders_and_only_the_judge_its_references(self):
+        document = {**item(), "may_see": ["extra"]}
+        self.make(four(), document, {"roles/builder/other.md": b"not the judge's\n"})
+        (self.fixture.root / "extra").mkdir()
+        self.assertEnded(self.run_main(), "pass", 4)
+        requests = [json.loads((self.bulk(n) / "documents" / f"{run_id(n)}.json").read_text()) for n in range(1, 5)]
+        shown = [str(self.fixture.support), str(self.fixture.root / "extra")]
+        self.assertEqual([request.get("reach") for request in requests], [{"visible": shown}] * 4)
+        self.assertEqual([request.get("references") for request in requests[:3]], [None] * 3)
+        self.assertEqual(
+            sorted(reference["path"] for reference in requests[3]["references"]),
+            [str(self.fixture.cabinet / "models/stand-in/words.md"), str(self.fixture.cabinet / "roles/judge/what.md")],
+        )
+        self.assertEqual(requests[3]["statement_location"], str(self.bulk(4) / "documents" / f"{run_id(4)}.statement.json"))
+        for number, request in enumerate(requests, 1):
+            self.assertEqual(request["records_location"], str(self.bulk(number) / "records"), number)
+            self.assertEqual(request["place"], str(self.fixture.state / "places" / run_id(number)), number)
+
     def test_pick_loop_a_mapped_repository_is_fetched_from_its_local_checkout_only(self):
         source = self.base / "source"
         source.mkdir()
