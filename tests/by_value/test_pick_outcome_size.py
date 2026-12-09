@@ -38,8 +38,14 @@ def stopped_with(**fields):
     return core.assemble(core.early(core.STEP_AT, core.accepted(core.run_id(2), res)))
 
 
-def claim(length, character=EMOJI):
-    return {"summary": character * length, "evidence": [], "remaining_work": []}
+def claim(length):
+    return {"summary": EMOJI * length, "evidence": [], "remaining_work": []}
+
+
+def too_long(reasons):
+    """The per-text marker of a judge's `fix` statement with these reasons."""
+    characters = len(json.dumps({"verdict": "fix", "reasons": reasons}, ensure_ascii=False))
+    return {"not_copied": f"{characters} characters{HELD}"}
 
 
 def role_item(count):
@@ -100,7 +106,7 @@ class OneTextTooMany(Sized):
     def test_pick_size_a_judge_reason_at_the_cap_stays_and_the_judges_claim_is_a_marker(self):
         reason = "y" * 16384
         document = judged_with([reason])
-        self.assertEqual(list(document["runs"][5]["claimed"]), ["not_copied"])
+        self.assertEqual(document["runs"][5]["claimed"], too_long([reason]))
         self.assertEqual(document["judge"]["reasons"], [reason])
         self.fits(document)
 
@@ -113,7 +119,7 @@ class OneTextTooMany(Sized):
 
     def test_pick_size_a_judge_that_exited_3_with_a_long_reason(self):
         document = judged_with(["y" * 17000], exit_code=3)
-        self.assertEqual(list(document["runs"][5]["claimed"]), ["not_copied"])
+        self.assertEqual(document["runs"][5]["claimed"], too_long(["y" * 17000]))
         self.assertEqual((document["judge"]["verdict"], document["judge"]["reasons"], document["ending"]), ("none", [], "ejected"))
         self.fits(document)
 
@@ -136,7 +142,7 @@ class OneTextTooMany(Sized):
 class TheWholeOutcomeTooBig(Sized):
     def test_pick_size_reasons_that_overflow_together_become_one_marker(self):
         document = judged_with(["x" * 14000] * 40)
-        self.assertEqual(list(document["runs"][5]["claimed"]), ["not_copied"])
+        self.assertEqual(document["runs"][5]["claimed"], too_long(["x" * 14000] * 40))
         self.assertEqual(document["judge"]["reasons"], ["not_copied: the outcome is full; 40 reasons; the statement file holds them"])
         self.assertEqual((document["judge"]["verdict"], document["ending"]), ("fix", "fix"))
         self.fits(document)

@@ -526,12 +526,12 @@ def copied_claim(statement: dict | None) -> dict | None:
     return statement
 
 
-def _copied_text(text: str, held: str) -> str:
-    """A text as it is, unless the ledger would refuse it; then a marker that says why, with `held` added. Length is judged first."""
+def _copied_text(text: str, suffix: str) -> str:
+    """A text as it is, unless the ledger would refuse it; then a marker that says why, ending in `suffix`. Length is judged first."""
     if len(text) > ledger.MAX_TEXT_CHARS:
-        return f"{NOT_COPIED}: {len(text)} characters{held}"
+        return f"{NOT_COPIED}: {len(text)} characters{suffix}"
     if not _writable(text):
-        return f"{NOT_COPIED}: {NOT_UTF_8}{held}"
+        return f"{NOT_COPIED}: {NOT_UTF_8}{suffix}"
     return text
 
 
