@@ -4,8 +4,8 @@ Run as `python -m shuttle run <request document>` from a checkout that holds thi
 `shuttle/__main__.py` and the pinned outcome samples under `samples/<name>.json` (the harness
 `tests/by_value/pick_harness.py` builds that checkout). It reads the request, takes the next entry of
 a scenario, and writes the outcome record and the kept files that entry says, from fixture data. It
-never runs the request's program: the request's executor must be `command`, and nothing else is
-looked at but the request's own fields.
+never runs the request's program or a model: the request's executor must be `command` or `codex`,
+and nothing else is looked at but the request's own fields.
 
 The scenario is the JSON file named by `PICK_TEST_SHUTTLE_SCENARIO` (an absolute path): a list whose
 zero-based index is the run's ordinal minus one. The ordinal is one more than the number of runs
@@ -34,7 +34,7 @@ Exits:
 * 0  the run was carried out as its scenario entry says (a `no-record` or `bad-json` run exits with
      the entry's `exit_code`, so it may differ)
 * 2  refused before anything was written in the records folder: wrong argv, a scenario or entry
-     that is not valid, a request that is not valid or whose executor is not `command`, a place
+     that is not valid, a request that is not valid or whose executor is neither `command` nor `codex`, a place
      that is not a Git repository, holds uncommitted changes when `change_place` is true or already
      holds `built.txt` as it would be written, a `waiting` or `continue` file already beside the
      request in `wait` mode, or a record that is already there. One line on standard error says which.
@@ -56,6 +56,7 @@ from pathlib import Path
 REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 MODES = ("record", "no-record", "bad-json", "wait")
 FIELDS = ("sample", "mode", "exit_code", "stdout", "stderr", "statement", "change_place")
+EXECUTORS = ("command", "codex")
 KINDS = ("plain", "statement_in_closing_call", "statement_in_notice")
 SCENARIO_SETTING = "PICK_TEST_SHUTTLE_SCENARIO"
 COUNT_FILE = "shuttle-run-count"
@@ -112,8 +113,8 @@ def validate_request(document: object) -> str | None:
         return "the request is not a JSON object"
     executor = document.get("executor")
     name = executor.get("name") if isinstance(executor, dict) else None
-    if name != "command":
-        return f"the request's executor is {name!r}, not 'command'"
+    if name not in EXECUTORS:
+        return f"the request's executor is {name!r}, not one of {', '.join(EXECUTORS)}"
     request_id = document.get("request_id")
     if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
         return "the request's request_id is not a plain name"

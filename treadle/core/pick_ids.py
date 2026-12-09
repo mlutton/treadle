@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from treadle.core import place, schema
+from treadle.core import commands, place, schema
 from treadle.core.pick_routing import JUDGE_ROLE
 from treadle.core.ledger import one_line
 from treadle.core.pick_session import check_pick_id
@@ -65,12 +65,25 @@ def _has_items(value: Any) -> bool:
     return isinstance(value, list) and len(value) > 0
 
 
+def _asks_for_support(item: Mapping[str, Any]) -> bool:
+    """Whether a command of the item (a starting fact, a step or a check) cannot be made without a support folder, by
+    the rule that replaces the placeholder. Asked at admission, so that no run is made before such a command fails."""
+    for entry in (*item["starting_facts"], *item["steps"], *item["checks"]):
+        if entry.get("command") is not None:
+            try:
+                commands.substitute_support(entry["command"], None)
+            except ValueError:
+                return True
+    return False
+
+
 def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refusal:
     """Admit the item as the first of a pick, or refuse it (exit 3). The first failing row of the table wins.
 
     The rows, in order: the item fails item/1; its id starts with a dash; it names a parent; its place is an
     earlier outcome; it names inherited checks; it names earlier observations; a step names the role `judge`,
-    which only the pick's last call plays; a planned run id cannot fit. A place of another shape that `place.source_of`
+    which only the pick's last call plays; a command asks for `{support}` and the place names no support folder;
+    a planned run id cannot fit. A place of another shape that `place.source_of`
     refuses is refused with its own code.
     """
     problems = schema.judge(item, item_schema)
@@ -89,6 +102,8 @@ def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refus
         return _admission("earlier_observations_given", "a first item has no earlier observations")
     if any(step.get("role") == JUDGE_ROLE for step in item["steps"]):
         return _admission("judge_role_named", f"a step may not name the role {JUDGE_ROLE}: the judge is the pick's own last call")
+    if item["place"]["support"] is None and _asks_for_support(item):
+        return _admission("support_missing", "a command uses {support} but the item names no support folder: name one in place.support")
     planned_pick = make_pick_id(item_id, PLANNED_SUFFIX)
     planned_run = planned_pick if isinstance(planned_pick, Refusal) else make_run_id(planned_pick, FIRST_ORDINAL)
     if isinstance(planned_run, Refusal):

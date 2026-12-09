@@ -86,7 +86,7 @@ def command_plan(plans: Sequence[pick_reach.Plan]) -> pick_reach.Plan | Failure:
 
 
 def plan_for(plans: Sequence[pick_reach.Plan], script: str | None) -> pick_reach.Plan | Failure:
-    """The reach plan made for `script` (a role's script name), or a failure when none was made for it."""
+    """The reach plan made for `script` (a role's script name, or None for a codex role), or a failure when none was made for it."""
     for plan in plans:
         if plan.script_name == script:
             return plan

@@ -4,7 +4,8 @@ Every decision is in `treadle.core.shuttle`: what a request holds, how long to w
 record and the files it keeps must be, and every refusal. This module does what the core cannot,
 and hands the core what it saw: it writes the request, starts `python3 -m shuttle run` (the one
 place Treadle starts Shuttle), stops it past the cap, and reads each file once, without following
-a link. Only the command driver is used: no vendor model is ever started.
+a link. A call names Shuttle's command driver or its codex driver, as
+the core wrote it; a codex call makes Shuttle start a paid model.
 
 A pick's call (`run_pick_call`) takes the records and documents folders already open
 (`treadle.shell.state_folder.Folder`): the request is made exclusively in the documents folder and
@@ -164,7 +165,7 @@ def run_pick_call(
     files shown to be right (`verified`: the request document read back as the bytes written, and what `read_pick_record`
     shows) and, for an expectation, the facts of the stdout comparison (`stdout`)."""
     expected = inventory.expected_stdout_bytes(expected_stdout)
-    cap = core.cap_seconds(call.time_limit_seconds, cap_seconds)
+    cap = core.cap_seconds(call, cap_seconds)
     document = core.build_document(call)
     written = core.document_text(document).encode("utf-8")
     if call.statement_shape is not None:

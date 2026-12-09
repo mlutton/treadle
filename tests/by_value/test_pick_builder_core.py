@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import json_schema  # noqa: E402
 from treadle.core import pick, pick_builder as core  # noqa: E402
 from treadle.core import ledger, pick_ids, pick_loop, shuttle  # noqa: E402
+from treadle.core.pick_routing import Executor  # noqa: E402
 
 REQUEST = json.loads((ROOT / "tests/data/shuttle-contract/request.schema.json").read_text(encoding="utf-8"))
 ITEM_SCHEMA = json.loads((ROOT / "treadle/data/item-1.json").read_text(encoding="utf-8"))
@@ -32,7 +33,7 @@ ITEM = {
 def a_call(time_limit=45):
     reference = shuttle.Reference("roles-builder-what", "/cab/roles/builder/what.md", "a" * 64, 3)
     return core.builder_call(
-        core.builder_instruction(ITEM), (reference,), ("/usr/bin/python3", "/item/support/builder.py"),
+        core.builder_instruction(ITEM), (reference,), Executor(("/usr/bin/python3", "/item/support/builder.py")),
         ("/item/support",), "/state/places/p-r1", "/state/records", "/state/documents/p-r1.statement.json", "p-r1", "repo:o/n#1", 1,
         time_limit,
     )  # fmt: skip

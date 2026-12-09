@@ -360,8 +360,9 @@ def protected_roots(located: Located, cabinet: str, own: str | None, shuttle: st
     return tuple(roots)
 
 
-def scripts_to_plan(routing: pick_routing.Routing, roles: Sequence[str]) -> tuple[str, ...]:
-    """The script of each used role (the judge included), each once, in order: the reach plan checks each."""
+def scripts_to_plan(routing: pick_routing.Routing, roles: Sequence[str]) -> tuple[str | None, ...]:
+    """The script of each used role (the judge included), each once, in order: the reach plan checks each. A codex
+    role has none, so None stands for it: its plan checks the declared folders and no script."""
     names = []
     for role in pick_routing.roles_to_resolve(roles):
         script = routing.entries[role].script
@@ -410,7 +411,7 @@ class Admission:
     item_sha256: str
     located: Located
     cabinet: pick_routing.Cabinet
-    plans: tuple[pick_reach.Plan, ...]  # one for each script of a used role, in the order of `scripts_to_plan`
+    plans: tuple[pick_reach.Plan, ...]  # one for each entry of `scripts_to_plan`, in its order
     own_root: str
     own_commit: str
     shuttle_root: str

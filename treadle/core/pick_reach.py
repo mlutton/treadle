@@ -4,7 +4,7 @@ An item names a support folder and some `may_see` folders, each relative to the 
 folder that holds the item file). The item and its tree are trusted owner input, but a path in it
 is still checked: every component from the item root through the declared folder must be a plain
 folder, the folder must not overlap anything Treadle protects, and the support folder must hold the
-stand-in's script as a regular file. What the shell found on disk comes in as `PathFacts`; this
+stand-in role's script as a regular file (a role with no script, a codex role, has none to check). What the shell found on disk comes in as `PathFacts`; this
 module decides from the kinds and identities in them and never reads the disk.
 
 `plan_reach` returns a `Plan` (the exact extra visible list, in the order the request carries it)

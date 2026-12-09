@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from treadle.core import shuttle
-from treadle.core.pick_routing import RoleRoute
+from treadle.core.pick_routing import Executor, RoleRoute
 
 PASS, FIX, RESHAPE, ASSUMED, CANNOT_RULE, NONE = "pass", "fix", "reshape", "assumed", "cannot_rule", "none"
 VERDICT_WORDS = (PASS, FIX, RESHAPE, ASSUMED, CANNOT_RULE)
@@ -119,7 +119,7 @@ def judge_call(
     route: RoleRoute,
     instruction: str,
     references: Sequence[shuttle.Reference],
-    argv: Sequence[str],
+    executor: Executor,
     visible: Sequence[str],
     place: str,
     records: str,
@@ -129,7 +129,7 @@ def judge_call(
     round: int,
 ) -> shuttle.Call:
     """The Shuttle call of the judge: the routed role's time limit, the shape of `judge_shape`, and a place
-    the run may not change. `argv` is the command 04b admitted, `visible` the reach plan's folders, and
+    the run may not change. `executor` is what the route starts (`pick_routing.executor_for`), `visible` the reach plan's folders, and
     `references` those the route's provenance names."""
     return shuttle.Call(
         request_id=request_id,
@@ -137,7 +137,7 @@ def judge_call(
         thread=thread,
         round=round,
         place=place,
-        argv=list(argv),
+        argv=list(executor.argv),
         time_limit_seconds=route.entry.time_limit_seconds,
         changes_to_place=False,
         records=records,
@@ -146,6 +146,8 @@ def judge_call(
         visible=tuple(visible),
         statement_path=statement_path,
         statement_shape=judge_shape(),
+        codex_model=executor.codex_model,
+        codex_effort=executor.codex_effort,
     )
 
 
