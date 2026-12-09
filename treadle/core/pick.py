@@ -498,7 +498,7 @@ def _judge_block(end: End, last: RunFacts, last_phase: str) -> dict | None:
     return {"request_id": last.run_id, "verdict": reading.verdict, "verdict_line": reading.verdict_line, "reasons": list(reading.reasons)}
 
 
-# The size of the outcome: a pick that ran commits one, whatever text its runs and its judge left.
+# The size of the outcome: so that text a run or the judge left does not cost a pick its outcome. `_bounded` says what is outside this.
 
 
 def _writable(text: str) -> bool:

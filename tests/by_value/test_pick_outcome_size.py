@@ -180,6 +180,15 @@ class TheWholeOutcomeTooBig(Sized):
         self.assertEqual(document["runs"][7]["observed"]["reason_text"], text)
         self.fits(document)
 
+    def test_pick_size_the_judges_reasons_go_last_even_when_they_are_the_largest(self):
+        statement, reasons = claim(15000), [EMOJI * 16000] * 3
+        judge = core.judge_result("pass")
+        judge.statement = {"verdict": "pass", "reasons": reasons}
+        document = many_steps([statement] * 6, judge=judge)
+        self.assertEqual(self.claims(document)[:6], [FULL_CLAIM] + [statement] * 5)
+        self.assertEqual(document["judge"]["reasons"], reasons)
+        self.fits(document)
+
     def test_pick_size_the_judges_claim_goes_before_every_other_text(self):
         statement, reason = claim(16200), EMOJI * 16000
         judge = core.judge_result("pass")
