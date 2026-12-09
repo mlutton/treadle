@@ -95,8 +95,16 @@ the run may change the place. Its exit code alone says whether the step passed.
 Its statement is kept as `claimed` and decides nothing about the step or a check.
 A statement longer than 16384 characters as JSON text, or one with text that
 cannot be written as UTF-8, is not copied into the outcome, which then says so
-and names the kept file. A kept statement of more than 1000000 bytes is refused
-as evidence, as for any run: the pick ends `record_refused`. No step may name the
+in a `not_copied` marker; the kept file holds it. The judge's statement is
+treated the same way, and so is each of its reasons by itself, and a run's
+`reason` and `reason_text` (these two also when blank). An outcome still over the
+ledger's 524288 bytes has whole texts replaced by markers until it fits: first
+the judge's claim, then the other claims and every `reason` and `reason_text`,
+largest first, last the judge's reasons as one list. The verdict and the ending are never changed. Text
+from the item, the cabinet or the routing file is not cut, so an outcome that is
+too big or unwritable because of it is still refused at the write. A kept
+statement of more than 1000000 bytes is refused as evidence, as for any run: the
+pick ends `record_refused`. No step may name the
 role `judge`.
 
 **A cabinet that routes a role to `codex` makes `pick` start a paid model.** The

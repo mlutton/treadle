@@ -65,6 +65,14 @@ EXPECTED_EXIT = "exit code {}"  # a fact's reading, `{}` its expected exit code
 EXPECTED_OUTPUT_ADDED = ", standard output as given"  # added when the fact expects standard output
 EXPECTED_CHECK = "exit code 0"
 
+# The `not_copied` markers: what the outcome writes in place of a text the ledger would refuse, or one left out for size.
+NOT_COPIED = "not_copied"
+STATEMENT_HOLDS_IT = "; the statement file holds it"
+NOT_UTF_8 = "text that cannot be written as UTF-8"
+BLANK_TEXT = "blank text"
+OUTCOME_FULL = "the outcome is full"
+RECORD_TEXTS = ("reason", "reason_text")  # the free text of a run's `observed`, in the order the size rule replaces equals
+
 
 @dataclass(frozen=True)
 class CheckRecord:
@@ -369,7 +377,8 @@ def _refusal_text(facts: RunFacts) -> str | None:
 
 def _reason_text(facts: RunFacts, result: shuttle.Result | None) -> str | None:
     """The refusal first, then `; ` and the result's own text when it adds to the refusal's; the refusal is what ended the pick.
-    The text this module composes is cut to `REASON_TEXT_CAP`; the result's own text alone is as Shuttle gave it."""
+    The text this module composes is cut to `REASON_TEXT_CAP`; the result's own text alone is as Shuttle gave it. What the
+    outcome writes of either is then `_bounded`'s to say."""
     own = result.reason_text if result is not None else None
     refusal = _refusal_text(facts)
     if refusal is None:
@@ -489,22 +498,129 @@ def _judge_block(end: End, last: RunFacts, last_phase: str) -> dict | None:
     return {"request_id": last.run_id, "verdict": reading.verdict, "verdict_line": reading.verdict_line, "reasons": list(reading.reasons)}
 
 
-def builder_claim(statement: dict | None) -> dict | None:
-    """What a role step's run writes as `claimed`: the statement as it is, unless the ledger could refuse it: as JSON
-    text it is longer than the ledger takes in one text (`ledger.MAX_TEXT_CHARS`), or it holds text that cannot be
-    written as UTF-8 (a lone surrogate). Then it is a marker that says which, so that a claim does not lose the
-    outcome; the kept statement file, named in `observed`, holds the statement. The ledger's cap on the whole
-    document is not judged here."""
+# The size of the outcome: a pick that ran commits one, whatever text its runs and its judge left.
+
+
+def _writable(text: str) -> bool:
+    """Whether the text can be written as UTF-8; a lone surrogate cannot."""
+    try:
+        text.encode("utf-8")
+    except ValueError:
+        return False
+    return True
+
+
+def copied_claim(statement: dict | None) -> dict | None:
+    """What a run writes as `claimed`, the judge's run included: the statement as it is, unless the ledger could refuse
+    it: as JSON text it is longer than the ledger takes in one text (`ledger.MAX_TEXT_CHARS`), or it holds text that
+    cannot be written as UTF-8. Then it is a marker that says which; the kept statement file, named in `observed`, holds
+    the statement. The whole claim is judged as one text, so a judge's claim of many short reasons can become a marker
+    while `judge.reasons` holds every one of them."""
     if statement is None:
         return None
     text = json.dumps(statement, ensure_ascii=False)
     if len(text) > ledger.MAX_TEXT_CHARS:
-        return {"not_copied": f"{len(text)} characters; the statement file holds it"}
-    try:
-        text.encode("utf-8")
-    except ValueError:
-        return {"not_copied": "text that cannot be written as UTF-8; the statement file holds it"}
+        return {NOT_COPIED: f"{len(text)} characters{STATEMENT_HOLDS_IT}"}
+    if not _writable(text):
+        return {NOT_COPIED: NOT_UTF_8 + STATEMENT_HOLDS_IT}
     return statement
+
+
+def _copied_text(text: str, held: str) -> str:
+    """A text as it is, unless the ledger would refuse it; then a marker that says why, with `held` added. Length is judged first."""
+    if len(text) > ledger.MAX_TEXT_CHARS:
+        return f"{NOT_COPIED}: {len(text)} characters{held}"
+    if not _writable(text):
+        return f"{NOT_COPIED}: {NOT_UTF_8}{held}"
+    return text
+
+
+def _copied_record_text(text: str | None) -> str | None:
+    """`reason` or `reason_text` as the outcome writes it: None stays, and blank text, which the shape refuses, is marked too.
+    A marker here names no file: a refused record is not kept in `observed`."""
+    if text is None:
+        return None
+    copied = _copied_text(text, "")
+    return copied if copied.strip() else f"{NOT_COPIED}: {BLANK_TEXT}"
+
+
+def _copied_texts(document: dict) -> dict:
+    """The document with each free text of a run or the judge as the ledger takes it, one by one. A new value."""
+    runs = []
+    for run in document["runs"]:
+        observed = dict(run["observed"])
+        for name in RECORD_TEXTS:
+            observed[name] = _copied_record_text(observed[name])
+        runs.append({**run, "observed": observed, "claimed": copied_claim(run["claimed"])})
+    judge = document["judge"]
+    if judge is not None:
+        judge = {**judge, "reasons": [_copied_text(reason, STATEMENT_HOLDS_IT) for reason in judge["reasons"]]}
+    return {**document, "runs": runs, "judge": judge}
+
+
+def _size(value: object) -> int:
+    return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+
+def _replacements(document: dict) -> list[tuple[int | None, str, object]]:
+    """What may be replaced for size, in the order it is: `(run, field, marker)`, the run None for `judge.reasons`.
+
+    The judge run's `claimed` (a second copy of the verdict and reasons); then every other `claimed`, `reason` and
+    `reason_text`, largest first, equals in run order and then `claimed`, `reason`, `reason_text`; then the reasons as
+    one list. Only a value its marker is shorter than is listed, so each replacement makes the document smaller."""
+    first, others, last = [], [], []
+    for index, run in enumerate(document["runs"]):
+        claim = (index, "claimed", run["claimed"], {NOT_COPIED: OUTCOME_FULL + STATEMENT_HOLDS_IT})
+        (first if run["phase"] == JUDGE else others).append(claim)
+        others += [(index, name, run["observed"][name], f"{NOT_COPIED}: {OUTCOME_FULL}") for name in RECORD_TEXTS]
+    judge = document["judge"]
+    if judge is not None:
+        reasons = judge["reasons"]
+        last = [(None, "reasons", reasons, [f"{NOT_COPIED}: {OUTCOME_FULL}; {len(reasons)} reasons; the statement file holds them"])]
+    ordered = first + sorted(others, key=lambda found: _size(found[2]), reverse=True) + last  # a stable sort: equals keep their order
+    return [(index, name, marker) for index, name, value, marker in ordered if _size(marker) < _size(value)]
+
+
+def _replaced(document: dict, replacements: list[tuple[int | None, str, object]]) -> dict:
+    """The document with these replacements made. A new value."""
+    runs, judge = list(document["runs"]), document["judge"]
+    for index, name, marker in replacements:
+        if index is None:
+            judge = {**judge, name: marker}
+        elif name == "claimed":
+            runs[index] = {**runs[index], name: marker}
+        else:
+            runs[index] = {**runs[index], "observed": {**runs[index]["observed"], name: marker}}
+    return {**document, "runs": runs, "judge": judge}
+
+
+def _too_big(document: dict) -> bool:
+    written = ledger.document_text(document)
+    return isinstance(written, ledger.Refusal) and written.code == "document_too_big"
+
+
+def _bounded(document: dict) -> dict:
+    """The outcome document with no text of a run or the judge that makes the ledger refuse it.
+
+    First each text by itself (`_copied_texts`). Then, only when the ledger still calls the document too big, as few of
+    `_replacements` as make it fit, found by binary search; all of them when none is enough. It never refuses: what it
+    does not touch (an item's names, the routing and cabinet text, a record value of another shape) the ledger judges at
+    the write, and when such a field makes the ledger unable to judge the size, nothing is replaced for size."""
+    copied = _copied_texts(document)
+    try:
+        if not _too_big(copied):
+            return copied
+        replacements = _replacements(copied)
+        fewest, most = 1, len(replacements)
+        while fewest < most:
+            middle = (fewest + most) // 2
+            if _too_big(_replaced(copied, replacements[:middle])):
+                fewest = middle + 1
+            else:
+                most = middle
+        return _replaced(copied, replacements[:fewest])
+    except ValueError:  # a text the ledger cannot write, in a field this rule does not touch
+        return copied
 
 
 def assemble_outcome(
@@ -520,9 +636,9 @@ def assemble_outcome(
 
     What this decides, on top of what the shape says: the ending against `ejected_because` and `stopped_at`; the run count and
     run ids against `progress`; a reading on every fact and check and none on a step or the judge; a check met only on exit code
-    0; the role null when a call is a command. The size of the whole document is not measured; the ledger refuses an oversized
-    one at the write. A role step's `claimed` goes through `builder_claim`. The judge's `claimed` and reasons are never
-    cut, so one such text over `ledger.MAX_TEXT_CHARS` turns a judged pass into a refusal at that write.
+    0; the role null when a call is a command. The last step is `_bounded`: a `claimed`, `reason`, `reason_text` or judge's
+    reason the ledger would refuse, or one that makes the document too big, becomes a `not_copied` marker. The verdict, the
+    ending, `stopped_at`, `ejected_because`, the attempt and the checks are never changed, and the kept files hold the full text.
 
     A check that ends the pick early is not in `progress.checks`; it is taken from the last run, with `met` false and the exit
     code observed, or None. `linked_item` is None on every ending here. A path in `observed` is `<run id>/records/<name>`,
@@ -553,9 +669,6 @@ def assemble_outcome(
             if not reached:
                 checks.append(_check_entry(item, attempt, name, facts.run_id, result.exit_code if result is not None else None, False))
         previous = runs[index - 1].verdict.result.commit_after if index > 0 else None
-        claimed = result.statement if result is not None else None
-        if kind == ROLE:
-            claimed = builder_claim(claimed)
         entries.append(
             {
                 "name": name,
@@ -565,11 +678,11 @@ def assemble_outcome(
                 "request_id": facts.run_id,
                 "sent": _sent(facts.sent),
                 "observed": _observed(index, facts, previous),
-                "claimed": claimed,
+                "claimed": result.statement if result is not None else None,
                 "reading": reading,
             }
         )
-    return {
+    document = {
         "schema": OUTCOME_SCHEMA,
         "item_id": item["id"],
         "item_sha256": attempt.item_sha256,
@@ -589,3 +702,4 @@ def assemble_outcome(
         "judge": _judge_block(end, last, last_phase),
         "linked_item": None,
     }
+    return _bounded(document)

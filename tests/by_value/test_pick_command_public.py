@@ -329,12 +329,26 @@ class LocalFailures(Base):
         self.assertEqual(self.head_states(pick_id), [STARTED, RUNNING])
         self.assertIsNone(self.at_head(pick_id, "outcome.json"))
 
-    def test_pick_public_an_outcome_over_the_size_limit_exits_four(self):
+    def test_pick_public_judge_reasons_over_the_size_limit_commit_an_outcome(self):
         self.make([ran(), judged("fix", ["x" * 14000] * 40)])
-        self.assertFailed(self.command(), 4, "over 524288 bytes")
+        code, out, errors = self.command()
         pick_id = self.one_pick()
-        self.assertEqual(self.states(pick_id), [STARTED, RUNNING, SETTLED, RUNNING, SETTLED])
-        self.assertIsNone(self.at_head(pick_id, "outcome.json"))
+        self.assertEqual((code, out), (1, f"picks/{pick_id}/outcome.json\n"), errors)
+        self.assertCommitted(pick_id, "fix")
+        reasons = json.loads(self.at_head(pick_id, "outcome.json"))["judge"]["reasons"]
+        self.assertEqual(reasons, ["not_copied: the outcome is full; 40 reasons; the statement file holds them"])
+
+    def test_pick_public_a_judge_reason_over_the_text_limit_is_kept_in_the_statement_file(self):
+        reason = "y" * 17000
+        self.make([ran(), judged("fix", [reason])])
+        code, out, errors = self.command()
+        pick_id = self.one_pick()
+        self.assertEqual((code, out), (1, f"picks/{pick_id}/outcome.json\n"), errors)
+        self.assertCommitted(pick_id, "fix")
+        outcome = json.loads(self.at_head(pick_id, "outcome.json"))
+        self.assertEqual(outcome["judge"]["reasons"], ["not_copied: 17000 characters; the statement file holds it"])
+        kept = self.fixture.state / "bulk" / pick_id / outcome["runs"][1]["observed"]["statement_file"]["path"]
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8"))["reasons"], [reason])
 
     def stopped_by(self, number, **how):
         self.make([waiting(), judged()])

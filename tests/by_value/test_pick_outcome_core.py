@@ -8,6 +8,7 @@ small facts of the document (paths, texts, the readings).
 
 import copy
 import dataclasses
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from treadle.core import pick, pick_inventory, pick_judge, pick_places, pick_routing, place, shuttle  # noqa: E402
+from treadle.core import ledger, pick, pick_inventory, pick_judge, pick_places, pick_routing, place, shuttle  # noqa: E402
 from treadle.shell import schema  # noqa: E402
 
 PICK_ID = "item-0a1b2c3d"
@@ -39,6 +40,47 @@ ITEM = {
 }
 FACT_AT, STEP_AT, ROLE_AT, CHECK_AT, SECOND_CHECK_AT, JUDGE_AT = 0, 1, 2, 3, 4, 5
 ALL_PASSING = [("fact", 0), ("step", 0), ("step", 0), ("check", 0), ("check", 0)]
+
+
+# The size rule's table: the free text it bounds, and the free text it leaves alone (the item's names, committed under the
+# per-text cap; the cabinet's and routing file's; words Treadle checks or writes itself).
+BOUNDED = {"runs.claimed", "runs.observed.reason", "runs.observed.reason_text", "judge.reasons"}
+UNTOUCHED = {
+    "runs.name",
+    "checks.name",
+    "runs.sent.references.name",
+    "runs.sent.references.file",
+    "runs.sent.routed_to.vendor",
+    "runs.sent.routed_to.model",
+    "runs.sent.routed_to.effort",
+    "runs.observed.statement_state",
+    "runs.observed.ending",
+    "runs.observed.place",
+    "runs.reading.expected",
+    "judge.verdict_line",
+}
+
+
+def free_text_fields(shape):
+    """The dotted names of the shape's fields that take free text: `text`, `json_object`, or a list of text."""
+    found = set()
+
+    def walk(spec, where):
+        if spec["kind"] == "ref":
+            if spec["ref"] == "text_list":
+                found.add(where)
+                return
+            spec = shape["defs"][spec["ref"]]
+        if spec["kind"] in ("text", "json_object"):
+            found.add(where)
+        elif spec["kind"] == "list":
+            walk(spec["items"], where)
+        elif spec["kind"] == "object":
+            for field in spec["fields"]:
+                walk(field, f"{where}.{field['name']}" if where else field["name"])
+
+    walk({"kind": "object", "fields": shape["fields"]}, "")
+    return found
 
 
 def run_id(ordinal):
@@ -348,12 +390,41 @@ class TheDocumentsFacts(unittest.TestCase):
         self.assertEqual((observed["files_added"], observed["files_changed"], observed["files_deleted"], observed["statement_state"]), (2, 3, 4, "right_shape"))
         self.assertEqual((observed["commit_before"], observed["commit_after"]), (SHA[0], SHA[1]))
 
-    def test_pick_outcome_claimed_is_the_statement_and_never_cut(self):
+    def test_pick_outcome_a_judges_text_over_the_ledgers_limit_is_marked_not_copied(self):
         judge_res = judge_result("pass")
         judge_res.statement = {"verdict": "pass", "reasons": ["y" * 20000]}
         document = valid(self, assemble(drive(passing(JUDGE_AT) + [(accepted(run_id(6), judge_res, "statement"), None, None)])))
-        self.assertEqual(len(document["runs"][5]["claimed"]["reasons"][0]), 20000)
-        self.assertEqual(len(document["judge"]["reasons"][0]), 20000)
+        self.assertEqual(document["runs"][5]["claimed"], {"not_copied": "20036 characters; the statement file holds it"})
+        self.assertEqual(document["judge"]["reasons"], ["not_copied: 20000 characters; the statement file holds it"])
+        self.assertEqual((document["ending"], document["judge"]["verdict"]), ("pass", "pass"))
+
+    def test_pick_outcome_a_document_just_under_the_cap_is_returned_unchanged(self):
+        """Pins behaviour already there: nothing is replaced in a document the ledger takes."""
+
+        def made(last):
+            statements = [{"summary": "\U0001F600" * 16200}] * 7 + [{"summary": "\U0001F600" * last}]
+            item = dict(ITEM, starting_facts=[], checks=[])
+            item["steps"] = [{"name": f"s{n}", "command": None, "role": "builder", "time_limit_seconds": 5} for n in range(8)]
+            calls = [(accepted(run_id(n + 1), result(0, statement=statement)), None, None) for n, statement in enumerate(statements)]
+            progress, end, runs = drive(calls + [(accepted(run_id(9), judge_result("pass")), None, None)], item)
+            return statements, valid(self, assemble((progress, end, runs), item))
+
+        def size(document):
+            written = ledger.document_text(document)
+            self.assertIsInstance(written, str, written)
+            return len(written.encode())
+
+        room = (524288 - size(made(1)[1])) // 4
+        statements, document = made(1 + room)
+        self.assertLess(524288 - size(document), 4)
+        self.assertEqual([run["claimed"] for run in document["runs"][:8]], statements)
+
+    def test_pick_outcome_every_free_text_field_of_the_shape_has_a_size_answer(self):
+        """Pins the table of the size rule: a field of the shape that takes free text is one the rule bounds or one named
+        here as untouched. A new one is in neither until someone says which."""
+        shape = json.loads((ROOT / "treadle" / "data" / "outcome-1.json").read_text(encoding="utf-8"))
+        self.assertEqual(free_text_fields(shape) - BOUNDED - UNTOUCHED, set())
+        self.assertEqual((BOUNDED | UNTOUCHED) - free_text_fields(shape), set())
 
     def test_pick_outcome_a_path_in_observed_is_relative_when_the_results_paths_are_absolute(self):
         res = result(

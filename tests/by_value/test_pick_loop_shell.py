@@ -514,9 +514,10 @@ class LocalFailures(Base):
         self.assertIsNone(self.outcome())
         self.assertLineFree()
 
-    def test_pick_loop_an_outcome_over_the_documents_size_limit_stops(self):
+    def test_pick_loop_an_outcome_over_the_documents_size_limit_is_cut_and_committed(self):
         self.make(four(judge=judged("fix", ["x" * 14000] * 40)))
-        self.assertStopped(self.run_main(), settled(4), 4, "over 524288 bytes")
+        self.assertEnded(self.run_main(), "fix", 4)
+        self.assertEqual(self.outcome()["judge"]["reasons"], ["not_copied: the outcome is full; 40 reasons; the statement file holds them"])
 
     def test_pick_loop_an_outcome_that_does_not_fit_its_shape_stops(self):
         self.make(four())
