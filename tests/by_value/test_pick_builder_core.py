@@ -97,19 +97,19 @@ class Claim(unittest.TestCase):
     def test_pick_builder_a_claim_at_the_ledgers_text_limit_is_copied(self):
         statement = self.claim(16384)
         self.assertEqual(ledger.MAX_TEXT_CHARS, 16384)
-        self.assertEqual(pick.builder_claim(statement), statement)
+        self.assertEqual(pick.copied_claim(statement), statement)
 
     def test_pick_builder_a_claim_one_character_over_is_replaced_by_a_marker(self):
-        self.assertEqual(pick.builder_claim(self.claim(16385)), {"not_copied": "16385 characters; the statement file holds it"})
+        self.assertEqual(pick.copied_claim(self.claim(16385)), {"not_copied": "16385 characters; the statement file holds it"})
 
     def test_pick_builder_a_claim_that_cannot_be_written_as_utf_8_is_replaced_by_a_marker(self):
         marker = {"not_copied": "text that cannot be written as UTF-8; the statement file holds it"}
         for what, statement in {"in a text": {"summary": "a \ud800"}, "in a list": {"evidence": ["\udfff"]}}.items():
             with self.subTest(what):
-                self.assertEqual(pick.builder_claim(statement), marker)
+                self.assertEqual(pick.copied_claim(statement), marker)
 
     def test_pick_builder_no_claim_stays_none(self):
-        self.assertIsNone(pick.builder_claim(None))
+        self.assertIsNone(pick.copied_claim(None))
 
 
 class Decisions(unittest.TestCase):

@@ -316,13 +316,13 @@
                 "name": "reason",
                 "kind": "text",
                 "nullable": true,
-                "about": "Shuttle's reason code, or null."
+                "about": "Shuttle's reason code, or null. A `not_copied` marker when the text was blank, one the ledger refuses, or left out for size."
               },
               {
                 "name": "reason_text",
                 "kind": "text",
                 "nullable": true,
-                "about": "Shuttle's reason text, or null."
+                "about": "Shuttle's reason text, or null. A `not_copied` marker when the text was blank, one the ledger refuses, or left out for size."
               },
               {
                 "name": "exit_code",
@@ -415,7 +415,7 @@
             "name": "claimed",
             "kind": "json_object",
             "nullable": true,
-            "about": "The executor's statement as kept, or null. Never an observation."
+            "about": "The executor's statement as kept, or null. Never an observation. An object holding only `not_copied` when the statement as JSON text was longer than 16384 characters or could not be written as UTF-8, or was left out for size."
           },
           {
             "name": "reading",
@@ -526,7 +526,7 @@
           "name": "reasons",
           "kind": "ref",
           "ref": "text_list",
-          "about": "The judge's reasons."
+          "about": "The judge's reasons. A reason the ledger refuses is a `not_copied` marker; when left out for size the list is one such marker."
         }
       ],
       "about": "The judge's verdict, apart from the checks; null when no judge ran. All of it is the judge's claim."
