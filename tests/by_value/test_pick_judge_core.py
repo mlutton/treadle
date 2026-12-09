@@ -118,7 +118,7 @@ def a_call(**more):
         "route": route,
         "instruction": core.judge_instruction(ITEM, [check()]),
         "references": (),
-        "argv": ["/usr/bin/python3", "/work/item/support/judge.py"],
+        "executor": pick_routing.Executor(("/usr/bin/python3", "/work/item/support/judge.py")),
         "visible": ("/work/item/support",),
         "place": "/work/place",
         "records": "/work/records",

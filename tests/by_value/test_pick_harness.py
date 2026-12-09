@@ -414,7 +414,7 @@ class TheStandIn(Base):
         fixture = self.fixture([entry()] * 8)
         place = self.place()
         for label, document in (
-            ("another executor", self.document(place, "item-r01", executor="codex")),
+            ("another executor", self.document(place, "item-r01", executor="other")),
             ("a request id with a dot", self.document(place, "a.b")),
             ("an unknown kind", self.document(place, "item-r03", kind="other")),
             ("a place that is not there", self.document(self.root / "gone", "item-r04")),

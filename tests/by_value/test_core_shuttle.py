@@ -542,12 +542,12 @@ class TheShapeSent(unittest.TestCase):
 
 class TheCap(unittest.TestCase):
     def test_the_cap_is_the_limit_plus_the_margin(self):
-        self.assertEqual(core.cap_seconds(30), 30 + core.CALL_MARGIN_SECONDS)
+        self.assertEqual(core.cap_seconds(a_call()), 30 + core.CALL_MARGIN_SECONDS)
         with mock.patch.object(core, "CALL_MARGIN_SECONDS", 1):
-            self.assertEqual(core.cap_seconds(2), 3)
+            self.assertEqual(core.cap_seconds(a_call(time_limit_seconds=2)), 3)
 
     def test_a_given_cap_wins(self):
-        self.assertEqual(core.cap_seconds(30, 5), 5)
+        self.assertEqual(core.cap_seconds(a_call(), 5), 5)
 
     def test_the_cap_is_not_part_of_the_request(self):
         self.assertNotIn("cap", json.dumps(core.build_document(a_call(time_limit_seconds=5))))

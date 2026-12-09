@@ -11,6 +11,7 @@ nothing reads it to decide whether the step passed, which is the exit code's alo
 from collections.abc import Mapping, Sequence
 
 from treadle.core import pick_judge, pick_reach, shuttle
+from treadle.core.pick_routing import Executor
 
 SUMMARY_ABOUT = "The builder's claim: what was done, in a few sentences."
 EVIDENCE_ABOUT = "The builder's claim: what shows the work is done, one item each; the list may be empty."
@@ -54,7 +55,7 @@ def builder_instruction(item: Mapping) -> str:
 def builder_call(
     instruction: str,
     references: Sequence[shuttle.Reference],
-    argv: Sequence[str],
+    executor: Executor,
     visible: Sequence[str],
     place: str,
     records: str,
@@ -65,15 +66,15 @@ def builder_call(
     time_limit_seconds: float,
 ) -> shuttle.Call:
     """The Shuttle call of a role step: `time_limit_seconds` is the step's, the shape is `builder_shape`, and the run
-    may change the place. `argv` is the admitted command, `visible` the reach plan's folders, and `references` those
-    of the step's role and its model."""
+    may change the place. `executor` is what the route starts (`pick_routing.executor_for`), `visible` the reach plan's
+    folders, and `references` those of the step's role and its model."""
     return shuttle.Call(
         request_id=request_id,
         purpose="role",
         thread=thread,
         round=round,
         place=place,
-        argv=list(argv),
+        argv=list(executor.argv),
         time_limit_seconds=time_limit_seconds,
         changes_to_place=pick_reach.changes_to_place("role_step"),
         records=records,
@@ -82,4 +83,6 @@ def builder_call(
         visible=tuple(visible),
         statement_path=statement_path,
         statement_shape=builder_shape(),
+        codex_model=executor.codex_model,
+        codex_effort=executor.codex_effort,
     )

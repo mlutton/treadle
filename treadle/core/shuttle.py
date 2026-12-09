@@ -45,6 +45,7 @@ OUTCOME_ACCEPTED_VERSION_KEY = "record_version_accepted"
 # cap Treadle asks Shuttle to stop (Shuttle handles that: it ends the run, removes its run area
 # and writes its record) and waits STOP_GRACE_SECONDS for it to end before it forces it.
 CALL_MARGIN_SECONDS = 60
+CODEX_CLOSING_SECONDS = 60  # Shuttle's own limit for the closing call it makes after a codex role run
 STOP_GRACE_SECONDS = 30
 RECORD_CAP = 16_000_000  # bytes of a record that are read
 OUTPUT_CAP = 4000  # characters kept of a run's standard output and standard error
@@ -118,7 +119,7 @@ class Call:
     thread: str
     round: int
     place: str
-    argv: list[str]  # the program and its arguments (the command driver)
+    argv: list[str]  # the program and its arguments (the command driver); empty for a codex call
     time_limit_seconds: float
     changes_to_place: bool
     records: str
@@ -127,6 +128,8 @@ class Call:
     visible: tuple[str, ...] = ()
     statement_path: str | None = None  # where Shuttle copies the kept statement
     statement_shape: dict | None = None  # the fields the statement must hold, as Shuttle's contract writes them
+    codex_model: str | None = None  # set with `codex_effort`: the call is the codex driver's, not the command driver's
+    codex_effort: str | None = None
 
 
 @dataclass
@@ -270,7 +273,15 @@ def shape_hash(shape: dict) -> str:
 
 
 def _refuse_wrong_parts(call: Call) -> None:
-    """Refuse a call whose kind Shuttle would refuse for a part it lacks or must not carry."""
+    """Refuse a call whose kind Shuttle would refuse for a part it lacks or must not carry, and a call that
+    names its executor by halves: codex takes a model and an effort, no command, and only a role or the judge."""
+    if (call.codex_model is None) != (call.codex_effort is None):
+        raise ValueError("a codex call needs both a model and an effort")
+    if call.codex_model is not None:
+        if call.purpose not in STATEMENT_PURPOSES:
+            raise ValueError(f"a {call.purpose} call cannot name the codex executor")
+        if call.argv:
+            raise ValueError("a codex call takes no command")
     parts = (
         ("a statement shape", call.statement_shape),
         ("a statement path", call.statement_path),
@@ -285,10 +296,18 @@ def _refuse_wrong_parts(call: Call) -> None:
                 raise ValueError(f"a {call.purpose} call takes no {what.removeprefix('a ')}")
 
 
+def _executor(call: Call) -> dict:
+    if call.codex_model is not None:
+        return {"name": "codex", "settings": {"model": call.codex_model, "effort": call.codex_effort}}
+    return {"name": "command", "settings": {"command": call.argv[0], "arguments": list(call.argv[1:])}}
+
+
 def build_document(call: Call) -> dict:
     """The Shuttle input document for one call. Refuses (ValueError) a purpose or request id it cannot
     send, a role or judge call without an instruction, a statement path or a statement shape, and a
-    command call with a statement path or shape."""
+    command call with a statement path or shape; and a codex call without both settings, with a command or
+    for a command purpose. A codex document says `network` off, and nothing a caller gives can turn it on;
+    a command document has no `network` key, which the command driver would refuse."""
     if call.purpose not in KIND_FOR_PURPOSE:
         raise ValueError(f"unknown purpose {call.purpose!r}; the purposes are {sorted(KIND_FOR_PURPOSE)}")
     if not REQUEST_ID.fullmatch(call.request_id):
@@ -303,12 +322,11 @@ def build_document(call: Call) -> dict:
         "kind": KIND_FOR_PURPOSE[call.purpose],
         "time_limit_seconds": call.time_limit_seconds,
         "place": str(call.place),
-        "executor": {
-            "name": "command",
-            "settings": {"command": call.argv[0], "arguments": list(call.argv[1:])},
-        },
+        "executor": _executor(call),
         "changes_to_place": "allowed" if call.changes_to_place else "not",
     }
+    if call.codex_model is not None:
+        document["network"] = "off"
     if call.instruction is not None:
         document["instruction"] = call.instruction
         document["instruction_hash"] = sha256_text(call.instruction)
@@ -341,9 +359,13 @@ def kept_name(request_id: str, role: str) -> str:
     return f"{request_id}.{role.replace(' ', '-')}.kept"
 
 
-def cap_seconds(time_limit_seconds: float, given: float | None = None) -> float:
-    """How long Treadle waits for one call: the one given, else the call's limit plus the margin."""
-    return given if given is not None else time_limit_seconds + CALL_MARGIN_SECONDS
+def cap_seconds(call: Call, given: float | None = None) -> float:
+    """How long Treadle waits for one call: the one given, else the call's limit plus the margin. A codex role
+    run also makes a closing call of its own after the limit, so its wait is longer by that call's limit."""
+    if given is not None:
+        return given
+    closing = CODEX_CLOSING_SECONDS if call.codex_model is not None and call.purpose == "role" else 0
+    return call.time_limit_seconds + closing + CALL_MARGIN_SECONDS
 
 
 def refuse_reused_request(request_id: str, record_is_there: bool) -> None:

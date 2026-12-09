@@ -10,6 +10,11 @@ path without its final suffix, the parts joined by a dash. Admission (a refusal 
 before anything is written. A reference that changed after admission (a refusal with exit 4) stops the one
 role run and leaves the ledger as it was.
 
+An entry names an adapter. `stand-in` runs a script of the item's support folder through Shuttle's command
+driver. `codex` runs Shuttle's codex driver, which starts a paid model: the entry holds no script, and
+`executor_model` is the name the tool is given, while `model` stays the cabinet's folder `models/<model>/`.
+`executor_for` says what a role's call starts.
+
 A refusal is a `Refusal` with a fixed `code` and a one-line message; where two rows of the table in the
 ticket could both apply, the one listed first wins, which is the order of the checks here.
 """
@@ -30,8 +35,10 @@ CABINET_SETTING = "TREADLE_CABINET"
 ROUTING_FILE = "routing.json"
 ROLES_FOLDER, MODELS_FOLDER = "roles", "models"
 ROUTING_VERSION = 1
-SUPPORTED_ADAPTER = "stand-in"
+STAND_IN_ADAPTER, CODEX_ADAPTER = "stand-in", "codex"
+SUPPORTED_ADAPTERS = (STAND_IN_ADAPTER, CODEX_ADAPTER)  # what a used role may name
 ENTRY_FIELDS = frozenset({"adapter", "script", "vendor", "model", "effort", "time_limit_seconds"})
+CODEX_FIELDS = frozenset({"adapter", "vendor", "model", "executor_model", "effort", "time_limit_seconds"})
 TOP_FIELDS = frozenset({"version", "roles"})
 MIN_TIME_LIMIT, MAX_TIME_LIMIT = 0.000001, 1000000000
 
@@ -44,6 +51,9 @@ MAX_REFERENCE_DEPTH = 10
 # The selectors and names. Each is matched against the whole text.
 SELECTOR = re.compile(r"[a-z0-9-]{1,40}")  # a role's folder, a model's folder, a reference's name
 SCRIPT = re.compile(r"[a-z0-9][a-z0-9_-]{0,59}\.py")
+# The two forms Shuttle's codex driver takes for its settings.
+EXECUTOR_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
+CODEX_EFFORT = re.compile(r"[a-z]{1,16}")
 
 # What the shell saw of a reference folder or file.
 OK, UNUSABLE, LINKED, MISSING = "ok", "unusable", "linked", "missing"
@@ -95,12 +105,13 @@ class Entry:
     """One routing entry as written, and the hash of it."""
 
     adapter: str
-    script: str
+    script: str | None  # None for a codex entry
     vendor: str
     model: str
     effort: str
     time_limit_seconds: int | float
     sha256: str  # of the entry serialized with sorted keys, compact separators, text as it is, as UTF-8
+    executor_model: str | None = None  # the model name a codex entry's tool is given; None for a stand-in entry
 
 
 @dataclass(frozen=True)
@@ -141,17 +152,28 @@ def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and MIN_TIME_LIMIT <= value <= MAX_TIME_LIMIT
 
 
+def _matches(pattern, value: object) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
 def _entry_refusal(role: str, entry: object) -> Refusal | None:
     if not isinstance(entry, dict):
         return _refuse("entry_malformed", f"the routing entry for {role} is not an object")
-    if set(entry) != ENTRY_FIELDS:
-        return _refuse("fields_do_not_fit", f"the routing entry for {role} must have exactly these fields: {sorted(ENTRY_FIELDS)}")
+    codex = entry.get("adapter") == CODEX_ADAPTER
+    fields = CODEX_FIELDS if codex else ENTRY_FIELDS
+    if set(entry) != fields:
+        return _refuse("fields_do_not_fit", f"the routing entry for {role} must have exactly these fields: {sorted(fields)}")
     problems = []
     if not isinstance(entry["adapter"], str):
         problems.append("adapter")
-    if not isinstance(entry["script"], str) or not SCRIPT.fullmatch(entry["script"]):
+    if codex:
+        if not _matches(EXECUTOR_MODEL, entry["executor_model"]):
+            problems.append("executor_model")
+        if not _matches(CODEX_EFFORT, entry["effort"]):
+            problems.append("effort")
+    elif not _matches(SCRIPT, entry["script"]):
         problems.append("script")
-    for field in ("vendor", "model", "effort"):
+    for field in ("vendor", "model") if codex else ("vendor", "model", "effort"):
         if not _is_text(entry[field]):
             problems.append(field)
     if not _is_number(entry["time_limit_seconds"]):
@@ -170,8 +192,9 @@ def check_routing(data: bytes | None, used_roles: Iterable[str]) -> Routing | Re
     """Judge the routing file's bytes (None when it could not be read) against the roles a pick uses.
 
     The file is UTF-8 JSON with exactly `version` (the integer 1) and `roles`, a nonempty object keyed by role
-    names, each entry with exactly the fields of `ENTRY_FIELDS`. Every entry is judged, used or not. A used role
-    must be there, use the supported adapter and name a model folder that has the fixed form.
+    names, each entry with exactly the fields of its adapter (`CODEX_FIELDS` for codex, `ENTRY_FIELDS` for any
+    other). Every entry is judged, used or not. A used role
+    must be there, use a supported adapter and name a model folder that has the fixed form.
     """
     if not isinstance(data, bytes):
         return _refuse("routing_unreadable", "the routing file cannot be read")
@@ -200,20 +223,21 @@ def check_routing(data: bytes | None, used_roles: Iterable[str]) -> Routing | Re
         if role not in roles:
             return _refuse("role_missing", f"the routing file has no entry for the role {role}")
     for role in wanted:
-        if roles[role]["adapter"] != SUPPORTED_ADAPTER:
-            return _refuse("adapter_unsupported", f"the adapter of {role} must be {SUPPORTED_ADAPTER}")
+        if roles[role]["adapter"] not in SUPPORTED_ADAPTERS:
+            return _refuse("adapter_unsupported", f"the adapter of {role} must be {' or '.join(SUPPORTED_ADAPTERS)}")
     for role in wanted:
         if not SELECTOR.fullmatch(roles[role]["model"]):
             return _refuse("selector_form", f"the model of {role} must be 1 to 40 characters of a-z, 0-9 and -")
     entries = {
         role: Entry(
             roles[role]["adapter"],
-            roles[role]["script"],
+            roles[role].get("script"),
             roles[role]["vendor"],
             roles[role]["model"],
             roles[role]["effort"],
             roles[role]["time_limit_seconds"],
             shuttle.sha256_text(serialize_entry(roles[role])),
+            roles[role].get("executor_model"),
         )
         for role in sorted(roles)
     }
@@ -317,6 +341,25 @@ def route_role(routing: Routing, role: str, references: Sequence[shuttle.Referen
             "references_sent": {reference.name: reference.sha256 for reference in references},
         },
     )
+
+
+@dataclass(frozen=True)
+class Executor:
+    """What a role's call starts: a command (`argv`), or Shuttle's codex driver with a model and an effort."""
+
+    argv: tuple[str, ...]  # empty for codex
+    codex_model: str | None = None
+    codex_effort: str | None = None
+
+
+def executor_for(entry: Entry, interpreter: str, checked_script_path: str | None) -> Executor:
+    """The executor of a role's call, from its entry. A stand-in entry runs its admitted script; a codex entry has
+    none. Raises ValueError for an adapter that is not supported: admission lets no used role have one."""
+    if entry.adapter == CODEX_ADAPTER:
+        return Executor((), entry.executor_model, entry.effort)
+    if entry.adapter == STAND_IN_ADAPTER:
+        return Executor(command_argv(interpreter, checked_script_path))
+    raise ValueError(f"no executor for the adapter {entry.adapter!r}")
 
 
 def command_argv(interpreter: str, checked_script_path: str) -> tuple[str, str]:

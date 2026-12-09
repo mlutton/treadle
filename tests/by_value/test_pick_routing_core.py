@@ -159,11 +159,11 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.code(routing_bytes(), used=("other",)), "role_missing")
 
     def test_a_used_role_must_use_the_supported_adapter(self):
-        roles = {"builder": entry(adapter="codex"), "judge": entry()}
+        roles = {"builder": entry(adapter="other"), "judge": entry()}
         self.assertEqual(self.code(routing_bytes(roles)), "adapter_unsupported")
-        roles = {"builder": entry(), "judge": entry(adapter="codex")}
+        roles = {"builder": entry(), "judge": entry(adapter="other")}
         self.assertEqual(self.code(routing_bytes(roles)), "adapter_unsupported", "the judge is used for every pick")
-        unused = {"builder": entry(), "judge": entry(), "other": entry(adapter="codex")}
+        unused = {"builder": entry(), "judge": entry(), "other": entry(adapter="other")}
         self.assertIsInstance(self.check(routing_bytes(unused)), core.Routing)
 
     def test_a_used_roles_model_must_have_the_fixed_form(self):
@@ -172,11 +172,11 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(self.code(routing_bytes(roles)), "selector_form", model)
 
     def test_the_first_matching_row_wins(self):
-        both = routing_bytes({"builder": entry(adapter="codex", model="X"), "judge": entry()}, extra=1)
+        both = routing_bytes({"builder": entry(adapter="other", model="X"), "judge": entry()}, extra=1)
         self.assertEqual(self.code(both), "fields_do_not_fit")
-        no_role = routing_bytes({"judge": entry(adapter="codex")})
+        no_role = routing_bytes({"judge": entry(adapter="other")})
         self.assertEqual(self.code(no_role), "role_missing")
-        adapter_and_model = routing_bytes({"builder": entry(adapter="codex", model="X"), "judge": entry()})
+        adapter_and_model = routing_bytes({"builder": entry(adapter="other", model="X"), "judge": entry()})
         self.assertEqual(self.code(adapter_and_model), "adapter_unsupported")
         self.assertEqual(self.code(b'{"version":2,"version":2}'), "routing_duplicate_key")
 

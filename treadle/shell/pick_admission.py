@@ -87,7 +87,7 @@ def _repositories(cabinet: str) -> core.Repositories | core.Refusal:
 
 
 def _plans(core_item: core.Judged, item_root: str, worked_on: tuple[str, ...], protected: tuple[str, ...], routing):
-    """One reach plan for each script a used role runs, or the first refusal."""
+    """One reach plan for each script a used role runs, one with no script for the codex roles, or the first refusal."""
     support, may_see = core.reach_declarations(core_item.document)
     declarations = reach_core.declared_paths(support, may_see)
     plans = []

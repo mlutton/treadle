@@ -135,7 +135,7 @@ class AdmissionTests(Base):
         self.assertEqual(self.code(self.load()), "routing_duplicate_key")
         path.write_text(json.dumps({"version": 1, "roles": {"judge": entry()}}))
         self.assertEqual(self.code(self.load()), "role_missing")
-        path.write_text(json.dumps({"version": 1, "roles": {"builder": entry(adapter="codex"), "judge": entry()}}))
+        path.write_text(json.dumps({"version": 1, "roles": {"builder": entry(adapter="other"), "judge": entry()}}))
         self.assertEqual(self.code(self.load()), "adapter_unsupported")
 
     def test_a_routing_file_over_the_cap_is_unreadable(self):
