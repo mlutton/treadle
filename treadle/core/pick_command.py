@@ -102,11 +102,10 @@ def check_argv(argv: object) -> str | Refusal:
 
 @dataclass(frozen=True)
 class ItemRead:
-    """What the shell read: the item file's bytes, the item/1 shape, and whether role steps are enabled."""
+    """What the shell read: the item file's bytes and the item/1 shape."""
 
     data: bytes
     shape: Mapping[str, Any]
-    allow_roles: bool
 
 
 @dataclass(frozen=True)
@@ -128,7 +127,7 @@ def judge_item(read: ItemRead | Refusal) -> Judged | Refusal:
         return refuse("item_unreadable", f"the item cannot be read as JSON: {problem}")
     if isinstance(document, dict) and document.get("schema") != ITEM_VERSION:
         return refuse("item_version_unsupported", f"a pick starts from {ITEM_VERSION} only; the item says {document.get('schema')!r}")
-    admitted = pick_ids.check_item(document, read.shape, read.allow_roles)
+    admitted = pick_ids.check_item(document, read.shape)
     if isinstance(admitted, pick_ids.Refusal):
         return as_refusal(admitted)
     roles = tuple(sorted({step["role"] for step in document["steps"] if step.get("role") is not None}))

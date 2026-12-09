@@ -54,11 +54,13 @@ JUDGE_SHAPE_HASH = shuttle.shape_hash(judge_shape())
 # The instruction
 
 
-def _cases(item: Mapping) -> list[str]:
+def case_lines(item: Mapping) -> list[str]:
+    """One line per case of the item; the role step's instruction lists them the same way."""
     return [f"- {case['name']}: given {case['given']} When {case['when']} Then {case['then']} (test: {case['test']})" for case in item["cases"]]
 
 
-def _outside(item: Mapping) -> list[str]:
+def outside_lines(item: Mapping) -> list[str]:
+    """One line per thing outside the work, or one that says nothing is named."""
     lines = [f"- {entry['what']}" + (f" (in {entry['repository']})" if entry["repository"] else "") for entry in item["outside"]]
     return lines or ["- nothing is named"]
 
@@ -93,10 +95,10 @@ def judge_instruction(item: Mapping, checks: Sequence[Mapping]) -> str:
         f"Ask: {item['ask']}",
         "",
         "The work is done when:",
-        *_cases(item),
+        *case_lines(item),
         "",
         "Outside the work:",
-        *_outside(item),
+        *outside_lines(item),
         "",
         "The caller ran these checks in this folder after the work. They are observed facts, not claims:",
     ]

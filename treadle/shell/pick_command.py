@@ -12,7 +12,9 @@ Standard error is written only through `to_stderr`, which does nothing when the 
 written, so the exit already decided stands. A standard output that is missing or cannot be written when the outcome's
 path is due is exit 4.
 
-SIGINT and SIGTERM, while `main` runs, raise `PickStopped` (a `BaseException`, so no `except Exception` swallows it);
+SIGINT, SIGTERM and SIGHUP, while `main` runs, raise `PickStopped` (a `BaseException`, so no `except Exception` swallows it);
+a SIGHUP that was already ignored when `main` started (as under `nohup`) is left ignored
+(`pick_loop.handles_signal`);
 the handlers that were installed before are put back when `main` returns, however it returns; a previous handler of
 `None` is put back as `SIG_DFL`, and a signal that lands between the two restores can leave `on_stop` installed after
 `main` returns. The boundary reports a stop, an unexpected error and `KeyboardInterrupt` as one line on standard error,
@@ -35,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from treadle.core import ledger as ledger_core
-from treadle.core import pick, pick_checkpoint, pick_ids, pick_judge, shuttle
+from treadle.core import pick, pick_builder, pick_checkpoint, pick_ids, pick_judge, shuttle
 from treadle.core import pick_command as admission
 from treadle.core import pick_inventory as inventory
 from treadle.core import pick_loop as core
@@ -55,7 +57,7 @@ REFUSALS = (core.Failure, ledger_core.Refusal, routing.Refusal, pick.OutcomeRefu
 
 
 class PickStopped(BaseException):
-    """SIGINT or SIGTERM arrived. `name` is the signal's name."""
+    """SIGINT, SIGTERM or SIGHUP arrived. `name` is the signal's name."""
 
     def __init__(self, name: str):
         super().__init__(name)
@@ -80,21 +82,23 @@ def or_fail(value):
     return value
 
 
-SIGNAL_NAMES = {signal.SIGINT: "SIGINT", signal.SIGTERM: "SIGTERM"}
+SIGNAL_NAMES = {signal.SIGINT: "SIGINT", signal.SIGTERM: "SIGTERM", signal.SIGHUP: "SIGHUP"}
 
 
 def on_stop(signum: int, frame: object) -> None:
-    """The handler of SIGINT and SIGTERM: stop the command by raising `PickStopped`."""
+    """The handler of the stop signals: stop the command by raising `PickStopped`."""
     raise PickStopped(SIGNAL_NAMES.get(signum, f"signal {signum}"))
 
 
 @contextmanager
 def stop_handlers() -> Iterator[None]:
-    """Install `on_stop` for SIGINT and SIGTERM and put back what was there, even when the second install fails."""
+    """Install `on_stop` for each stop signal the core says to take over, and put back what was there, even when a later
+    install fails."""
     before: list[tuple[int, object]] = []
     try:
-        for number in SIGNAL_NAMES:
-            before.append((number, signal.signal(number, on_stop)))
+        for number, name in SIGNAL_NAMES.items():
+            if core.handles_signal(name, signal.getsignal(number) == signal.SIG_IGN):
+                before.append((number, signal.signal(number, on_stop)))
         yield
     finally:
         for number, handler in reversed(before):
@@ -157,7 +161,19 @@ def run_call(
                     values.item_root, previous, remote=values.local_source,
                 )  # fmt: skip
                 entry = pick.entry_at(values.document, run.progress.position)
-                if run.kind == pick.JUDGE:
+                if run.kind == pick.ROLE:
+                    role = entry["role"]
+                    references = values.cabinet.references[role]
+                    route = or_fail(routing.route_role(values.cabinet.routing, role, references))
+                    plan = or_fail(core.plan_for(values.plans, route.entry.script))
+                    instruction = pick_builder.builder_instruction(values.document)
+                    call = pick_builder.builder_call(
+                        instruction, references, routing.command_argv(sys.executable, plan.script_path), plan.visible,
+                        str(place), records.path, f"{documents.path}/{names.statement}", run.run_id, values.item.thread, values.item.round,
+                        entry["time_limit_seconds"],
+                    )  # fmt: skip
+                    sent = or_fail(core.role_sent(route, instruction, references, values.cabinet.path))
+                elif run.kind == pick.JUDGE:
                     references = values.cabinet.references[routing.JUDGE_ROLE]
                     route = or_fail(routing.route_role(values.cabinet.routing, routing.JUDGE_ROLE, references))
                     plan = or_fail(core.plan_for(values.plans, route.entry.script))
@@ -166,7 +182,7 @@ def run_call(
                         route, instruction, references, routing.command_argv(sys.executable, plan.script_path), plan.visible,
                         str(place), records.path, f"{documents.path}/{names.statement}", run.run_id, values.item.thread, values.item.round,
                     )  # fmt: skip
-                    sent = or_fail(core.judge_sent(route, instruction, references, values.cabinet.path))
+                    sent = or_fail(core.role_sent(route, instruction, references, values.cabinet.path))
                 else:
                     plan = or_fail(core.command_plan(values.plans))
                     call = core.command_call(entry, run.phase, values.item.thread, values.item.round, run.run_id, str(place), records.path, plan)
@@ -270,7 +286,7 @@ def print_pick_result(path: str, ending: pick.End) -> int:
 
 
 def run_command(argv: list[str], environ: Mapping[str, str], draw_suffix: Callable[[], str] | None) -> int:
-    admitted = pick_admission.admit_pick(argv, environ, allow_roles=False)
+    admitted = pick_admission.admit_pick(argv, environ)
     if isinstance(admitted, admission.Refusal):
         say(admitted.message)
         return core.exit_for(core.admission_way(admitted.exit_code), admitted.exit_code)

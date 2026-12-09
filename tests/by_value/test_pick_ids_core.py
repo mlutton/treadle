@@ -34,8 +34,8 @@ def item(**changes):
     return made
 
 
-def check(document=None, allow_roles=False):
-    return core.check_item(item() if document is None else document, ITEM_SCHEMA, allow_roles)
+def check(document=None):
+    return core.check_item(item() if document is None else document, ITEM_SCHEMA)
 
 
 def refused(result):
@@ -87,10 +87,9 @@ class CheckItemTests(unittest.TestCase):
                 result = check(document)
                 self.assertEqual((core.ADMISSION, code, 3), refused(result))
 
-    def test_pick_ids_a_role_step_is_refused_until_roles_are_enabled(self):
+    def test_pick_ids_a_role_step_is_admitted(self):
         steps = [{"name": "work", "command": None, "role": "builder", "time_limit_seconds": 60}]
-        self.assertEqual((core.ADMISSION, "role_step_not_enabled", 3), refused(check(item(steps=steps))))
-        self.assertIsInstance(check(item(steps=steps), allow_roles=True), core.Admitted)
+        self.assertIsInstance(check(item(steps=steps)), core.Admitted)
 
     def test_pick_ids_the_first_failing_row_wins(self):
         parent = {"item": "earlier", "link": "fix", "reason": "why"}
@@ -115,9 +114,9 @@ class PlannedRunIdTests(unittest.TestCase):
         loose = json.loads(json.dumps(ITEM_SCHEMA))
         loose["defs"]["id"]["pattern"] = "[a-z0-9-]{1,60}"
         self.assertEqual([], core.schema.judge(item(id="a" * 60), loose))
-        result = core.check_item(item(id="a" * 60), loose, False)
+        result = core.check_item(item(id="a" * 60), loose)
         self.assertEqual((core.ADMISSION, "run_id_does_not_fit", 3), refused(result))
-        self.assertIsInstance(core.check_item(item(id="a" * 40), loose, False), core.Admitted)
+        self.assertIsInstance(core.check_item(item(id="a" * 40), loose), core.Admitted)
 
 
 class PickIdTests(unittest.TestCase):
