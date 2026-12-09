@@ -44,6 +44,8 @@ OUTCOME_ACCEPTED_VERSION_KEY = "record_version_accepted"
 # enforce; the cap only stops Treadle waiting for ever on a Shuttle that does not return. Past the
 # cap Treadle asks Shuttle to stop (Shuttle handles that: it ends the run, removes its run area
 # and writes its record) and waits STOP_GRACE_SECONDS for it to end before it forces it.
+# A codex role run adds CODEX_CLOSING_SECONDS (`cap_seconds`). Shuttle's own commits of the place
+# have limits of their own that the wait does not add up; they are normally quick.
 CALL_MARGIN_SECONDS = 60
 CODEX_CLOSING_SECONDS = 60  # Shuttle's own limit for the closing call it makes after a codex role run
 STOP_GRACE_SECONDS = 30

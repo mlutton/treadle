@@ -64,6 +64,13 @@ class Refused(builder_tests.Base):
         files = builder_tests.cabinet({"judge": JUDGE, "builder": {**BUILDER, "script": "builder.py"}})
         self.refused("must have exactly these fields", files=files)
 
+    def test_pick_codex_command_a_support_placeholder_with_no_support_folder_is_refused_before_a_run(self):
+        document = builder_tests.item()
+        document["place"]["support"] = None
+        document["checks"][0]["command"] = ["/usr/bin/test", "-d", "{support}"]
+        files = builder_tests.cabinet({"judge": JUDGE, "builder": BUILDER})
+        self.refused("name one in place.support", document, files)
+
     def test_pick_codex_command_a_bad_effort_is_refused(self):
         files = builder_tests.cabinet({"judge": JUDGE, "builder": {**BUILDER, "effort": "Low"}})
         self.refused("has a bad value: effort", files=files)

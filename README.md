@@ -109,7 +109,9 @@ the cabinet's `models/<model>/` folder. `effort` is lower-case letters, and
 `codex` too, and may not change the place either way. The outcome's `routed_to`
 holds `vendor`, `model` and `effort`; the adapter and `executor_model` are
 covered by `routing_entry_sha256`, and Shuttle's kept record holds what ran.
-Commands (facts, command steps and checks) always run on the command driver.
+Commands (facts, command steps and checks) always run on the command driver. An
+item whose command uses `{support}` while it names no support folder is refused
+at admission, before any run.
 
 A codex run cannot commit in its place. Shuttle makes the closing commit, which
 Treadle keeps in its working clone as `refs/treadle/run/<run id>` and records as
@@ -119,6 +121,9 @@ What Treadle does not control in a codex run:
 
 - Shuttle copies the caller's Codex `config.toml` and login into the run area,
   where the model's commands run.
+- The tool loads `AGENTS.md` from the place, and loads the skills, plugins and
+  servers that `config.toml` names; it starts those servers itself, outside the
+  sandbox that `network` off belongs to.
 - `network` off is the tool's own sandbox setting; Shuttle's box does not cut
   the network.
 - A later command check therefore runs code the model wrote with the host's

@@ -91,6 +91,26 @@ class CheckItemTests(unittest.TestCase):
         steps = [{"name": "work", "command": None, "role": "builder", "time_limit_seconds": 60}]
         self.assertIsInstance(check(item(steps=steps)), core.Admitted)
 
+    def test_pick_ids_a_support_placeholder_with_no_support_folder_is_refused_wherever_the_command_is(self):
+        command = ["/usr/bin/test", "-d", "{support}/data"]
+        timed = {"time_limit_seconds": 60}
+        rows = {
+            "a starting fact": {"starting_facts": [{"name": "f", "command": command, "expect": {"exit_code": 0, "stdout": None}, **timed}]},
+            "a step": {"steps": [{"name": "s", "command": command, "role": None, **timed}]},
+            "a check": {"checks": [{"name": "c", "command": command, **timed}]},
+        }
+        place = {"fixture": "fixture", "repository": None, "outcome": None, "support": "support"}
+        for what, change in rows.items():
+            with self.subTest(what):
+                found = check(item(**change))
+                self.assertEqual(getattr(found, "code", None), "support_missing", found)
+                self.assertIsInstance(check(item(place=place, **change)), core.Admitted)
+
+    def test_pick_ids_a_program_named_with_the_placeholder_is_not_replaced_so_not_refused(self):
+        """Pins behaviour that was already there: the placeholder is replaced in arguments only."""
+        steps = [{"name": "s", "command": ["/opt/{support}/tool"], "role": None, "time_limit_seconds": 60}]
+        self.assertIsInstance(check(item(steps=steps)), core.Admitted)
+
     def test_pick_ids_the_first_failing_row_wins(self):
         parent = {"item": "earlier", "link": "fix", "reason": "why"}
         steps = [{"name": "work", "command": None, "role": "builder", "time_limit_seconds": 60}]
