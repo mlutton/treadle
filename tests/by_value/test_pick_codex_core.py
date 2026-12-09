@@ -40,6 +40,7 @@ class Routing(unittest.TestCase):
                 self.assertIsInstance(check(entry), pick_routing.Routing)
 
     def test_pick_codex_an_entry_that_is_not_an_object(self):
+        """Pins behaviour that was already there."""
         self.refused("entry_malformed", {"text": "codex", "list": ["codex"], "null": None})
 
     def test_pick_codex_a_codex_entry_has_exactly_its_six_fields(self):
@@ -146,7 +147,8 @@ class Requests(unittest.TestCase):
                 self.assertEqual((document["network"], document["changes_to_place"]), ("off", changes))
 
     def test_pick_codex_stand_in_documents_carry_no_network_key(self):
-        """Pins behaviour that was already there."""
+        """Pins behaviour that was already there. It makes its calls through `executor_for`, which is new, so it is
+        shown to bite by breaking the rule, not by running it on the code before the codex adapter."""
         for call in calls(STAND_IN):
             document = shuttle.build_document(call)
             self.assertNotIn("network", document)
