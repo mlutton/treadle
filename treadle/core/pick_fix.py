@@ -158,7 +158,7 @@ def check_released(item: Mapping, pick: str, stored: Mapping | None, outcome_tex
     that pick's fix item; every field except `checks` and `additional_context` is as stored; the committed outcome has
     the sha256 the item names."""
     if stored is None:
-        return _refuse("no_fix_item", f"the ledger holds no fix item for the pick {pick}")
+        return _refuse("no_fix_item", f"the ledger holds no fix item for the pick {pick}; no pick was started: run the {ledger.FIX_ITEM_FILE} a pick wrote")
     differing = sorted(
         name
         for name in set(item) | set(stored)
@@ -169,7 +169,7 @@ def check_released(item: Mapping, pick: str, stored: Mapping | None, outcome_tex
         return _refuse("not_the_fix_item", f"the item is not the fix item of {pick}: it differs in {', '.join(differing)}; only {free} may differ")
     named = item["place"]["outcome"]["sha256"]
     if outcome_text is None or sha256(outcome_text.encode()).hexdigest() != named:
-        return _refuse("outcome_differs", f"the outcome of {pick} in the ledger does not have the sha256 the item names")
+        return _refuse("outcome_differs", f"the outcome of {pick} in the ledger does not have the sha256 the item names; no pick was started: the ledger was changed after it wrote the item")
     return None
 
 
@@ -186,9 +186,9 @@ def ancestor(pick: str, seen: Collection[str], item: Mapping | None, outcome: Ma
 
     `seen` are the picks already walked; one that comes again is refused, as is a pick with no item or outcome."""
     if pick in seen:
-        return _refuse("chain_repeats", f"the chain of fix items comes back to the pick {pick}")
+        return _refuse("chain_repeats", f"the chain of fix items comes back to the pick {pick}; no pick was started: the ledger is not as Treadle wrote it")
     if item is None or outcome is None or not isinstance(outcome.get("item_sha256"), str):
-        return _refuse("chain_broken", f"the ledger does not hold the item and outcome of the earlier pick {pick}")
+        return _refuse("chain_broken", f"the ledger does not hold the item and outcome of the earlier pick {pick}; no pick was started: use the ledger that holds the whole chain")
     before = None
     if item["place"]["outcome"] is not None:
         before = parent_pick(item)
@@ -213,7 +213,7 @@ def resolve_checks(item: Mapping, item_sha256: str, chain: Sequence[Ancestor]) -
     used = {check["name"] for earlier in chain for check in earlier.item["checks"]}
     for check in item["checks"]:
         if check["name"] in used:
-            return _refuse("check_restated", f"a fix item may not restate a check: the name {check['name']!r} is already used")
+            return _refuse("check_restated", f"a fix item may not restate a check: the name {check['name']!r} is already used; give the added check another name")
         used.add(check["name"])
     checks, origins = [], []
     for source, digest in (*((earlier.item, earlier.item_sha256) for earlier in chain[::-1]), (item, item_sha256)):

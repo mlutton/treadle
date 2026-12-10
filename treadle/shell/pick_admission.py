@@ -120,10 +120,7 @@ def _from_parent(item: core.Judged, environ: Mapping[str, str], treadle: str) ->
     parent = fix_core.parent_pick(item.document)
     if isinstance(parent, fix_core.Refusal):
         return core.as_refusal(parent)
-    held = parent in book.picks()
-    refused = fix_core.check_released(
-        item.document, parent, book.fix_item(parent) if held else None, book.outcome_text(parent) if held else None
-    )
+    refused = fix_core.check_released(item.document, parent, book.fix_item(parent), book.outcome_text(parent))
     if refused is not None:
         return core.as_refusal(refused)
     chain, seen, pick = [], set(), parent

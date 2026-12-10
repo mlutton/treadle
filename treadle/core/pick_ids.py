@@ -102,7 +102,7 @@ def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refus
         return _admission("parent_given", f"a pick starts from a first item or a fix item, not one linked by {parent['link']!r}")
     outcome = (item["place"] or {}).get("outcome")
     if fix and outcome is None:
-        return _admission("fix_without_outcome", "a fix item's place is an earlier outcome")
+        return _admission("fix_without_outcome", "a fix item's place is an earlier outcome: run the fix-item.json a pick wrote")
     if not fix and outcome is not None:
         return _admission("outcome_given", "a first item's place is not an earlier outcome")
     if not fix and _has_items(item.get("inherits_checks_from")):

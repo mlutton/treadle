@@ -153,6 +153,8 @@ class Running(Base):
         self.refused({**child, "place": {**child["place"], "outcome": other}}, [first], "holds no fix item", "greet-00000000")
         got, second = self.new_pick(self.release({**child, "additional_context": "The greeting is hello."}), [first])
         self.assertEqual(got[0], 0, got[2])
+        passed = {**child["place"]["outcome"], "path": f"{second}/outcome.json"}  # a pick that is there and wrote none
+        self.refused({**child, "place": {**child["place"], "outcome": passed}}, sorted([first, second]), "holds no fix item", second)
 
     def test_pick_fix_public_a_fix_item_makes_no_ledger(self):
         self.make(parent_runs())
