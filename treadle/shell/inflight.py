@@ -90,7 +90,8 @@ def try_lock(state: Path, line: str, _after_open: Callable[[], None] | None = No
     raise InFlightRefused("the lock file keeps being removed or replaced; no lock was taken")
 
 
-def _views(ledger: Ledger) -> list[core.PickView]:
+def views_of(ledger: Ledger) -> list[core.PickView]:
+    """Every pick as the core reads it, from the ledger's last commit."""
     return [
         core.PickView(pick, order, tuple(ledger.lines(pick)), len(ledger.rulings(pick)))
         for order, pick in enumerate(ledger.pick_order())
@@ -99,7 +100,7 @@ def _views(ledger: Ledger) -> list[core.PickView]:
 
 def newest_pick(ledger: Ledger, line: str) -> str | None:
     """The pick the ledger started last on the line, or None if it has none."""
-    on_line = core.picks_on_line(line, _views(ledger))
+    on_line = core.picks_on_line(line, views_of(ledger))
     return on_line[-1].pick if on_line else None
 
 
@@ -160,7 +161,7 @@ def begin_pick(
     try:
         plan = _ok(
             core.plan_pick(
-                line, fd is not None, _views(ledger), os.getpid() if pid is None else pid, clock(), max_fixes
+                line, fd is not None, views_of(ledger), os.getpid() if pid is None else pid, clock(), max_fixes
             )
         )
         with ledger.write(f"start {pick}") as tx:
@@ -188,6 +189,6 @@ def line_report(
     held = fd is None
     if fd is not None:
         os.close(fd)
-    views = _views(ledger)
+    views = views_of(ledger)
     status = core.line_status(line, held, views, max_fixes)
     return status, tuple(v.pick for v in core.abandoned_picks(line, views, held))

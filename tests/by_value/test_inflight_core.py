@@ -96,6 +96,12 @@ class StatusTests(unittest.TestCase):
         ]
         self.assertEqual(self.status(False, *views), core.FREE)
 
+    def test_only_a_pass_or_a_ruling_starts_the_count_of_fixes_again(self):
+        for ending in ("facts_not_met", "step_failed", "stopped", "refused", "record_refused"):
+            with self.subTest(ending):
+                views = [pick(f"p{n}", "started", ended(word), order=n) for n, word in enumerate(("fix", ending, "fix"))]
+                self.assertEqual(self.status(False, *views), core.HELD)
+
     def test_a_ruling_after_two_fixes_frees_the_line(self):
         views = [
             pick("p1", "started", ended("fix"), at="2026-12-03T10:00:00Z"),

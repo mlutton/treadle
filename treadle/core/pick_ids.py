@@ -78,14 +78,14 @@ def _asks_for_support(item: Mapping[str, Any]) -> bool:
 
 
 def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refusal:
-    """Admit the item by itself, as a first item or a fix item, or refuse it (exit 3). The first failing row wins.
+    """Admit the item by itself, as a first, reshaped or fix item, or refuse it (exit 3). The first failing row wins.
 
-    A fix item has a parent of link `fix` and an earlier outcome as its place; it may inherit checks and carry
+    A reshaped item (a parent of link `reshape`) is admitted by the rows of a first item. A fix item has a parent of link `fix` and an earlier outcome as its place; it may inherit checks and carry
     earlier observations, and what it must match in the ledger is `pick_fix`'s to say. Its `source` is None.
 
     The rows, in order: the item fails item/1; its id starts with a dash; it names a parent of another link; it is
-    a fix item with no earlier outcome as its place; another item's place is an earlier outcome; a first item names
-    inherited checks, or earlier observations; a step names the role `judge`,
+    a fix item with no earlier outcome as its place; another item's place is an earlier outcome; an item that is
+    not a fix item names inherited checks, or earlier observations; a step names the role `judge`,
     which only the pick's last call plays; a command asks for `{support}` and the place names no support folder;
     a planned run id cannot fit. A place of another shape that `place.source_of`
     refuses is refused with its own code.
@@ -98,17 +98,17 @@ def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refus
         return _admission("item_id_leading_dash", f"an item id may not start with a dash: {item_id!r}")
     parent = item.get("parent")
     fix = parent is not None and parent["link"] == "fix"
-    if parent is not None and not fix:
-        return _admission("parent_given", f"a pick starts from a first item or a fix item, not one linked by {parent['link']!r}")
+    if parent is not None and parent["link"] not in ("fix", "reshape"):
+        return _admission("parent_given", f"a pick starts from a first, reshaped or fix item, not one linked by {parent['link']!r}")
     outcome = (item["place"] or {}).get("outcome")
     if fix and outcome is None:
         return _admission("fix_without_outcome", "a fix item's place is an earlier outcome: run the fix-item.json a pick wrote")
     if not fix and outcome is not None:
-        return _admission("outcome_given", "a first item's place is not an earlier outcome")
+        return _admission("outcome_given", "only a fix item's place is an earlier outcome")
     if not fix and _has_items(item.get("inherits_checks_from")):
-        return _admission("inherited_checks_given", "a first item inherits no checks")
+        return _admission("inherited_checks_given", "only a fix item inherits checks")
     if not fix and _has_items(item.get("earlier_observed")):
-        return _admission("earlier_observations_given", "a first item has no earlier observations")
+        return _admission("earlier_observations_given", "only a fix item has earlier observations")
     if any(step.get("role") == JUDGE_ROLE for step in item["steps"]):
         return _admission("judge_role_named", f"a step may not name the role {JUDGE_ROLE}: the judge is the pick's own last call")
     if item["place"]["support"] is None and _asks_for_support(item):

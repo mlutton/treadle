@@ -65,7 +65,8 @@ python3 -m treadle pick <item file>
 It runs one pick of an item from its first call to its committed outcome. It
 reads four settings from the environment: `TREADLE_LEDGER`, `TREADLE_STATE`,
 `TREADLE_CABINET` and `TREADLE_SHUTTLE`; the cabinet may also hold
-`repositories.json`. What each must be is under "Admitting a pick" below.
+`repositories.json`, and `TREADLE_MAX_FIXES` may set the fix limit (see
+"Ruling on a held line"). What each must be is under "Admitting a pick" below.
 
 Exit codes:
 
@@ -182,7 +183,7 @@ commit. Nothing is pushed. Only pointers and hashes belong in it, never source.
 
 ## Admitting a pick
 
-`treadle/core/pick_command.py` decides, on values, whether `python3 -m treadle pick <item file>` may start a pick, and `treadle/shell/pick_admission.py` (with `treadle/shell/checkout_facts.py` for what is at a checkout) reads what it needs. `admit_pick(["pick", item file], environ)` returns an `Admitted` (the core's `Admission`, and the ledger already open) or a `Refusal` with a fixed `code` and exit 2 (arguments) or 3 (an input); an unexpected error or a stop signal is not caught, so the command's boundary can report it with exit 4. The first matching row wins, in the order the module's docstring lists: arguments, the item (JSON, `item/1` only, then `pick_ids.check_item`), the ledger and state settings, their location, the cabinet (which may not hold or be inside the ledger or the state folder), the reach plan (one for each script of a used role, the judge's included, and one with no script for the codex roles), `TREADLE_SHUTTLE` (absolute, existing, the root of a git checkout holding `shuttle/__main__.py`), Treadle's own checkout, a readable HEAD for each checkout, a clean tree for each (an untracked file counts, and so does any ignored file that is not known to be harmless: an interpreter cache, anything below a top folder whose name starts with a dot such as `.venv`, or a top-level file with no import suffix), and the optional `repositories.json` in the cabinet. That file is an object of `repo:<owner>/<name>` keys and absolute paths of existing git checkout roots, with no link in any path; a checkout may have changes. Only the entry for the item's repository is used, as the local source and the worked-on root; a fixture's worked-on root is its folder below the item's. Nothing is compared with Shuttle's contract files. The ledger is opened last, with the worked-on roots and no git ceiling, so a refused admission makes no ledger. `start_admitted_pick(admitted, pick_id)` calls `start_pick` once, with the repository of the admitted source as the pick's repository.
+`treadle/core/pick_command.py` decides, on values, whether `python3 -m treadle pick <item file>` may start a pick, and `treadle/shell/pick_admission.py` (with `treadle/shell/checkout_facts.py` for what is at a checkout) reads what it needs. `admit_pick(["pick", item file], environ)` returns an `Admitted` (the core's `Admission`, and the ledger already open) or a `Refusal` with a fixed `code` and exit 2 (arguments) or 3 (an input); an unexpected error or a stop signal is not caught, so the command's boundary can report it with exit 4. The first matching row wins, in the order the module's docstring lists: arguments, the item (JSON, `item/1` only, then `pick_ids.check_item`), the ledger and state settings, their location, the fix limit setting, the cabinet (which may not hold or be inside the ledger or the state folder), the reach plan (one for each script of a used role, the judge's included, and one with no script for the codex roles), `TREADLE_SHUTTLE` (absolute, existing, the root of a git checkout holding `shuttle/__main__.py`), Treadle's own checkout, a readable HEAD for each checkout, a clean tree for each (an untracked file counts, and so does any ignored file that is not known to be harmless: an interpreter cache, anything below a top folder whose name starts with a dot such as `.venv`, or a top-level file with no import suffix), and the optional `repositories.json` in the cabinet. That file is an object of `repo:<owner>/<name>` keys and absolute paths of existing git checkout roots, with no link in any path; a checkout may have changes. Only the entry for the item's repository is used, as the local source and the worked-on root; a fixture's worked-on root is its folder below the item's. Nothing is compared with Shuttle's contract files. The ledger is opened last, with the worked-on roots and no git ceiling, so a refused admission makes no ledger. `start_admitted_pick(admitted, pick_id)` calls `start_pick` once, with the repository of the admitted source as the pick's repository.
 
 ## Fix items
 
@@ -191,6 +192,25 @@ When the judge's verdict is `fix`, the pick writes the next item beside its outc
 To run one, copy `fix-item.json` into the folder that holds the parent's item file, where its relative `support` and `may_see` folders resolve, and run `python3 -m treadle pick <that file>`. It needs no ruling while its line is free. Its `checks` may be added to and its `additional_context` changed; every other field must be as written, or the pick is refused with exit 3. A check may not use a name an earlier item of the chain uses. The checks run are the oldest item's first, down to the added ones, and the outcome names for each the item it came from and that item's sha256. The place is made from the parent's closing commit, which is kept in the working clone. The ledger must already exist: running a fix item makes none.
 
 Admission differs from a first item's: after the item's own rows come the ledger and state settings and their location, then the ledger that is there already and the parent pick in it, and then the other rows below. `treadle/core/pick_fix.py` holds these decisions, on values.
+
+## Ruling on a held line
+
+A line of work is held after a pick ends `ejected` or `reshape`, or once its `fix` endings since the last `pass` or ruling reach the fix limit. The limit is `TREADLE_MAX_FIXES`, a number from 1 to 99 written plainly; unset means 2, and any other value is refused by `pick` and by `rule`. A ruling frees the line, and is made on the one pick that holds it:
+
+```
+python3 -m treadle rule <pick id> release-fix --reason <text>
+python3 -m treadle rule <pick id> release-reshaped <item file> --reason <text>
+python3 -m treadle rule <pick id> accept --reason <text>
+python3 -m treadle rule <pick id> abandon --reason <text>
+```
+
+`release-fix` is for a holding pick that ended `fix` and wrote a fix item. `release-reshaped` names an item file whose `parent.link` is `reshape`, whose `parent.item` is the ruled pick's item and whose `request` is the held line; `pick` then runs that file. `accept` and `abandon` name no item. A ruling records the item it names and does not stop another item running on the freed line.
+
+The command reads `TREADLE_LEDGER`, `TREADLE_STATE`, `TREADLE_RULER` (the author, one printable line of at most 200 characters; no argument gives it) and `TREADLE_MAX_FIXES`. It makes no ledger. Standard input must be a terminal: it says on standard error which line and pick it is about to rule on and why the line is held, and you type the pick id. Exit codes: 0 the ruling is committed; 2 wrong arguments; 3 refused, nothing written; 4 a local failure, a stop signal at the prompt included.
+
+The terminal and the typed id make a ruling a deliberate act, not a proof of who made it. The command cannot tell who typed: a program running as the same user can open a pseudo-terminal or write the ledger directly.
+
+`treadle/core/rule.py` decides, on values; `treadle/shell/rule.py` is the only code that writes a ruling.
 
 ## A pick's places
 

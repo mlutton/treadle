@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests" / "by_value"))
 
 import test_pick_outcome_core as outcomes  # noqa: E402
-from treadle.core import ledger, pick, pick_builder, pick_fix, pick_ids  # noqa: E402
+from treadle.core import ledger, pick, pick_builder, pick_command, pick_fix, pick_ids, place  # noqa: E402
 
 SHAPE = json.loads((ROOT / "treadle/data/item-1.json").read_text(encoding="utf-8"))
 CAP = 524288
@@ -190,6 +190,14 @@ class Chain(unittest.TestCase):
         for own in ([check("a")], [check("c"), check("c")]):
             found = pick_fix.resolve_checks(item(checks=own), "3" * 64, [nearest, oldest])
             self.assertEqual(getattr(found, "code", None), "check_restated", own)
+
+
+class WorkedOn(unittest.TestCase):
+    def test_pick_fix_a_fix_items_fixture_folder_stays_a_worked_on_root(self):
+        """Its place names an earlier outcome, so the fixture is known from the repository the ledger gave."""
+        source = place.Source("fixture:items/greet", None, None)
+        found = pick_command.worked_on_candidates(source, pick_command.Repositories(()), "/work/items-root")
+        self.assertEqual(found, ("/work/items-root/items/greet",))
 
 
 class Told(unittest.TestCase):

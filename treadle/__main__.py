@@ -1,20 +1,22 @@
-"""The Treadle command line: `validate`, `place` and `pick`.
+"""The Treadle command line: `validate`, `place`, `pick` and `rule`.
 
 Exit codes. `validate`: 0 the file has the shape, 1 it does not, 2 it cannot be read as JSON. `place`: 0 the place was
-made, 1 it could not be. `pick`: those of `treadle.core.pick_loop`'s table (0 to 4). Wrong arguments are 2.
+made, 1 it could not be. `pick`: those of `treadle.core.pick_loop`'s table (0 to 4). `rule`: those of
+`treadle.core.rule` (0, 2, 3 or 4). Wrong arguments are 2.
 """
 
 import os
 import sys
 from pathlib import Path
 
-from treadle.shell import pick_command, place, schema
+from treadle.shell import pick_command, place, rule, schema
 from treadle.core import shapes
 
 USAGE = (
     "usage: python3 -m treadle validate item|outcome <file>\n"
     "       python3 -m treadle place <item file> <folder>\n"
-    "       python3 -m treadle pick <item file>"
+    "       python3 -m treadle pick <item file>\n"
+    "       python3 -m treadle rule <pick id> <decision> --reason <text>"
 )
 
 
@@ -34,8 +36,9 @@ def discard_if_unwritable(stream) -> None:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["pick"]:
-        code = pick_command.main(argv, os.environ)
+    if argv[:1] in (["pick"], ["rule"]):
+        command = pick_command if argv[0] == "pick" else rule
+        code = command.main(argv, os.environ)
         discard_if_unwritable(sys.stdout)
         discard_if_unwritable(sys.stderr)
         return code

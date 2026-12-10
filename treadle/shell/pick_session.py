@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from treadle.core import pick_session as core
+from treadle.core.inflight import DEFAULT_MAX_FIXES
 from treadle.shell.inflight import InFlightRefused, LineHeld, LineOpen, Pick, begin_pick, newest_pick
 from treadle.shell.ledger import Ledger, raise_if_refused
 
@@ -51,7 +52,15 @@ def _now() -> str:
 
 
 def start_pick(
-    ledger: Ledger, state: Path, pick_id: str, item_id: str, repository: str, ticket: str, item: dict
+    ledger: Ledger,
+    state: Path,
+    pick_id: str,
+    item_id: str,
+    repository: str,
+    ticket: str,
+    item: dict,
+    *,
+    max_fixes: int = DEFAULT_MAX_FIXES,
 ) -> PickSession:
     """Start a pick on the ticket's line of work, or raise.
 
@@ -61,7 +70,9 @@ def start_pick(
     when the id is already used (that start, and the abandonment it wrote, are rolled back).
     """
     raise_if_refused(core.check_pick_id(pick_id))
-    started = begin_pick(ledger, state, pick_id, item_id=item_id, repository=repository, ticket=ticket, item=item)
+    started = begin_pick(
+        ledger, state, pick_id, item_id=item_id, repository=repository, ticket=ticket, item=item, max_fixes=max_fixes
+    )
     return PickSession(started, started.abandoned, ledger, state)
 
 

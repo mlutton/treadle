@@ -20,7 +20,7 @@ Where two rows could both apply, the first of this order wins, which is the orde
    held to the ledger before the rows below: the two settings and their location, a ledger that is there already,
    and `pick_fix`'s rules (`pick_admission._from_parent`)
 3. a ledger or state setting that is missing
-4. a ledger or state folder that is in a refused place
+4. a ledger or state folder that is in a refused place, then a fix limit setting in a bad form
 5. the cabinet
 6. the reach plan
 7. the Shuttle path: not set, not absolute, not there, not the root of a Shuttle checkout
@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
 
-from treadle.core import ledger, pick_ids, pick_reach, pick_routing, place, schema, shapes
+from treadle.core import inflight, ledger, pick_ids, pick_reach, pick_routing, place, schema, shapes
 from treadle.core.state_folder import FOLDER, MISSING
 
 USAGE_EXIT = 2  # wrong arguments
@@ -357,6 +357,7 @@ class SettingsFacts:
 
     read: ledger.Settings | ledger.Refusal
     located: Located | Refusal | None
+    max_fixes: int | ledger.Refusal = inflight.DEFAULT_MAX_FIXES  # as `inflight.read_max_fixes` read it
 
 
 # Roots
@@ -440,6 +441,7 @@ class Admission:
     worked_on: tuple[str, ...]  # real paths
     run_document: Mapping[str, Any]  # what the pick runs: `document`, with a fix item's inherited checks
     check_origins: tuple[tuple[str, str], ...]  # empty for a first item
+    max_fixes: int  # the fix limit the pick starts under
 
 
 def _reached(value: object, what: str) -> Any:
@@ -473,6 +475,8 @@ def check_admission(
         return as_refusal(settings.read)
     if isinstance(settings.located, Refusal):
         return settings.located
+    if isinstance(settings.max_fixes, ledger.Refusal):
+        return as_refusal(settings.max_fixes)
     if isinstance(cabinet_result, (pick_routing.Refusal, Refusal)):
         return as_refusal(cabinet_result)
     if isinstance(reach_result, (pick_reach.Refusal, Refusal)):
@@ -510,6 +514,7 @@ def check_admission(
         worked_on=tuple(worked_on),
         run_document=judged.document if judged.run_document is None else judged.run_document,
         check_origins=judged.check_origins,
+        max_fixes=settings.max_fixes,
     )
 
 

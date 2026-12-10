@@ -79,7 +79,6 @@ class CheckItemTests(unittest.TestCase):
         cases = {
             "a fix parent with no outcome": (item(parent=parent), "fix_without_outcome"),
             "a re-run parent": (item(parent={**parent, "link": "re-run"}), "parent_given"),
-            "a reshape parent": (item(parent={**parent, "link": "reshape"}), "parent_given"),
             "outcome": (item(place={"fixture": None, "repository": None, "outcome": outcome, "support": None}), "outcome_given"),
             "inherited checks": (item(inherits_checks_from=["earlier"]), "inherited_checks_given"),
             "earlier observations": (item(earlier_observed=[{"name": "c", "phase": "check", "exit_code": 1, "output_tail": ""}]), "earlier_observations_given"),
@@ -100,6 +99,13 @@ class CheckItemTests(unittest.TestCase):
         admitted = check(fix)
         self.assertIsInstance(admitted, core.Admitted, admitted)
         self.assertIsNone(admitted.source)
+
+    def test_pick_ids_a_reshaped_item_is_admitted_as_a_first_item_is(self):
+        parent = {"item": "earlier", "link": "reshape", "reason": "why"}
+        admitted = check(item(parent=parent))
+        self.assertIsInstance(admitted, core.Admitted, admitted)
+        self.assertEqual(admitted.source, check(item()).source)
+        self.assertEqual(refused(check(item(parent=parent, inherits_checks_from=["earlier"])))[1], "inherited_checks_given")
 
     def test_pick_ids_a_role_step_is_admitted(self):
         steps = [{"name": "work", "command": None, "role": "builder", "time_limit_seconds": 60}]
