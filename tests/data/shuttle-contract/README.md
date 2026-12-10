@@ -8,3 +8,4 @@ commit, name it here, and run `tests/data/shuttle/make_records.py`.
 
 The copy does not notice that Shuttle has moved on. With `SHUTTLE_CHECKOUT` naming a Shuttle
 checkout, one test compares the copy with the checkout's files; without it, that test is skipped.
+The live rehearsal (the top README, "Rehearsal against Shuttle") also needs the two to match.
