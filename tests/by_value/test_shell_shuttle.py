@@ -482,7 +482,7 @@ class PickCall(TempCase):
         self.put()
         copy = self.root / "records/slugify-r04.request.json"
         document = json.dumps({"statement_location": str(self.root / "documents/statement.json")})
-        for change in ({"request_id": "slugify-r05"}, {"kind": "plain"}, {"thread": "other"}, {"round": 2}, {"record_version": 12}, {"record_version": "13"}, {"record_type": "outcome"}):
+        for change in ({"request_id": "slugify-r05"}, {"kind": "plain"}, {"thread": "other"}, {"round": 2}, {"record_version": 12}, {"record_version": 13}, {"record_version": "14"}, {"record_type": "outcome"}):
             copy.write_text(json.dumps({"header": self.request_header(**change), "input": document}))
             self.assertRefused(self.read(self.role_call()), core.REQUEST_RECORD_DIFFERS)
 

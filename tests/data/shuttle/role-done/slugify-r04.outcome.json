@@ -1,8 +1,8 @@
 {
   "header": {
-    "record_id": "c7be8167afeb45a58247b702d428691a",
+    "record_id": "31e72bf7644642a2867f24de4232d205",
     "record_type": "outcome",
-    "time": "2026-12-04T21:47:37.727+00:00",
+    "time": "2026-12-10T21:01:21.585+00:00",
     "request_id": "slugify-r04",
     "thread": "slugify",
     "round": 1,
@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "statement_in_closing_call",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "receipt": {
     "ending": {
@@ -32,7 +32,7 @@
       },
       "receipt_id": {
         "state": "value",
-        "value": "24d434f285774a77aec4facb50b8d4a2"
+        "value": "fb268c6b3ed149c29a1d7f548253ff41"
       },
       "everything_stopped": {
         "state": "value",
@@ -44,17 +44,29 @@
         "state": "value",
         "value": "0.0.1"
       },
+      "execution_commit": {
+        "state": "value",
+        "value": "9228ed799a65e9e540868d9be2cffaf796ad5d7b"
+      },
+      "program_found_at": {
+        "state": "value",
+        "value": "/usr/bin/python3"
+      },
+      "program_resolves_to": {
+        "state": "value",
+        "value": "/usr/bin/python3.14"
+      },
       "host": {
         "state": "value",
         "value": "example-host"
       },
       "started_at": {
         "state": "value",
-        "value": "2026-12-04T21:47:37.642+00:00"
+        "value": "2026-12-10T21:01:21.501+00:00"
       },
       "ended_at": {
         "state": "value",
-        "value": "2026-12-04T21:47:37.681+00:00"
+        "value": "2026-12-10T21:01:21.540+00:00"
       },
       "observed_runtime": {
         "state": "not built",
@@ -62,19 +74,19 @@
       },
       "duration_gates_seconds": {
         "state": "value",
-        "value": 3.022985765710473e-06
+        "value": 5.442998372018337e-06
       },
       "duration_opening_freeze_seconds": {
         "state": "value",
-        "value": 0.004133883019676432
+        "value": 0.004573690996039659
       },
       "duration_executor_seconds": {
         "state": "value",
-        "value": 0.03836588401463814
+        "value": 0.03905120596755296
       },
       "duration_closing_freeze_seconds": {
         "state": "value",
-        "value": 0.040261220012325794
+        "value": 0.03857447096379474
       },
       "duration_delivery_seconds": {
         "state": "not built",
@@ -82,7 +94,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "397e876d271ab20c6e1611d34229ee48d3c3508e39e52936bb624b0bfcae9c09"
+        "value": "0f498395a43f8512d39fd23a30e0a456cebf4dc1542a4edd278c6a24ce49f2be"
       },
       "reference_hashes": {
         "state": "value",
@@ -94,11 +106,15 @@
       },
       "fingerprint_before": {
         "state": "value",
-        "value": "21c67d9aade92d6d08734187172a2a09a6ed087b"
+        "value": "2379dca80d9e47c938402678cdd72917e9c354ef"
       },
       "fingerprint_after": {
         "state": "value",
-        "value": "62d618aca1f0724c6d1a972c39d59235e8dd5147"
+        "value": "e6e347629dfa1d5a9fa0d8a70badccc175b51f8d"
+      },
+      "closing_reference": {
+        "state": "value",
+        "value": "refs/shuttle/freeze/slugify-r04"
       },
       "changed_nothing": {
         "state": "value",
@@ -231,7 +247,7 @@
           "reason": null,
           "ended": "by_itself",
           "answer": "no_answer",
-          "seconds": 0.03836588401463814
+          "seconds": 0.03905120596755296
         }
       },
       "closing_part": {

@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "receipt": {
     "ending": {
@@ -43,6 +43,18 @@
       "execution_version": {
         "state": "value",
         "value": "0.0.1"
+      },
+      "execution_commit": {
+        "state": "value",
+        "value": "4c934825e6afcef98cc5c74850dff343378f4e75"
+      },
+      "program_found_at": {
+        "state": "none",
+        "value": null
+      },
+      "program_resolves_to": {
+        "state": "none",
+        "value": null
       },
       "host": {
         "state": "value",
@@ -93,6 +105,10 @@
         "value": null
       },
       "fingerprint_after": {
+        "state": "none",
+        "value": null
+      },
+      "closing_reference": {
         "state": "none",
         "value": null
       },

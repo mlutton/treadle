@@ -213,7 +213,7 @@ class Evidence(unittest.TestCase):
 
     def header(self, **change):
         header = {"record_id": "0" * 32, "record_type": "request", "time": "t", "request_id": "item-r01", "thread": "slugify", "round": 1,
-                  "parent_session": "none", "asked_by": "none", "kind": "plain", "executor_name": "command", "record_version": 13}
+                  "parent_session": "none", "asked_by": "none", "kind": "plain", "executor_name": "command", "record_version": 14}
         header.update(change)
         return header
 
@@ -224,7 +224,7 @@ class Evidence(unittest.TestCase):
         self.assertIsNotNone(inv.request_record_kept("n", self.record(self.header()), self.REQUEST))
         for change in (
             {"record_type": "outcome"}, {"request_id": "other"}, {"kind": "statement_in_notice"}, {"thread": "t2"}, {"round": 2},
-            {"round": True}, {"record_version": 12}, {"record_version": "13"}, {"record_version": True},
+            {"round": True}, {"record_version": 12}, {"record_version": 13}, {"record_version": "14"}, {"record_version": True},
         ):
             self.assertIsNone(inv.request_record_kept("n", self.record(self.header(**change)), self.REQUEST), change)
         for found in (b"not json", core.Unreadable("absent"), json.dumps({"input": "{}"}).encode(), json.dumps({"header": 1, "input": "{}"}).encode()):

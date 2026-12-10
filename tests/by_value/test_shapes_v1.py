@@ -302,10 +302,10 @@ class OutcomeShape(unittest.TestCase):
         self.assertEqual(constant["value"], core_shuttle.ACCEPTED_RECORD_VERSION)
         self.assertEqual(OUTCOME["attempt"]["record_version_accepted"], core_shuttle.ACCEPTED_RECORD_VERSION)
 
-    def test_record_version_accepted_takes_only_integer_13(self):
+    def test_record_version_accepted_takes_only_integer_14(self):
         path = ["attempt", "record_version_accepted"]
-        self.assertEqual(outcome_problems(put(OUTCOME, path, 13)), [])
-        for bad in (12, 13.0, True, 14, 0, "13", None):
+        self.assertEqual(outcome_problems(put(OUTCOME, path, 14)), [])
+        for bad in (12, 13, 14.0, True, 15, 0, "14", None):
             with self.subTest(value=bad):
                 self.assertEqual(len(outcome_problems(put(OUTCOME, path, bad))), 1)
         missing = copy.deepcopy(OUTCOME)
