@@ -210,3 +210,17 @@ git config treadle.privateScan <path to the private-text scan>
 ```
 
 They refuse a commit (a merge commit included, through `pre-merge-commit`) when `user.email` is not a GitHub no-reply address or the commit's author or committer differs from it, when the scan fails on the staged content of an added, copied, modified, renamed or type-changed file or symlink (read from the index), or when it fails on the commit message. Of the staged entries only a deletion, which has no new content, passes without a scan. A staged file that cannot be read is refused, and so are a staged object that is not a blob, a staged submodule, which is not scanned, and any status, mode or blob id the hook has no rule for (an unmerged entry, for one). The scan refuses binary and non-UTF-8 content, so a staged file of that kind is refused. With `treadle.privateScan` unset, or not an executable file, every commit is refused. The hooks do not cover `git commit --no-verify`, nor commits made by rebase or cherry-pick, which run no `pre-commit` hook for the commits they make.
+
+## Rehearsal against Shuttle
+
+The other pick tests use a stand-in for Shuttle. `tests/by_value/test_pick_shuttle_rehearsal_live.py` runs two whole picks, one with a command step and one with a role step, through a real Shuttle checkout's command driver, with scripts playing the builder and the judge. It starts short-lived systemd user scopes and no model. It is opt-in:
+
+```
+SHUTTLE_CHECKOUT=<absolute path of a Shuttle checkout> python3 -B -m unittest discover -s tests/by_value -p 'test_pick_shuttle_rehearsal_*.py' -v
+```
+
+The checkout must be at its root, with no link in the path, and clean by the pick command's own admission rule ("Admitting a pick"): an ignored file such as a linter's cache below a source folder refuses it, so a fresh clone is the simple way. Its `contract/` must equal the pinned copy in `tests/data/shuttle-contract/`.
+
+The host needs git, `systemd-run`, `systemctl`, `bwrap`, a systemd user manager reachable through `XDG_RUNTIME_DIR`, and the tests run by an interpreter under `/usr`. With `SHUTTLE_CHECKOUT` set, a wrong checkout or a missing need fails the live tests, naming it, except an interpreter outside `/usr`, which skips them.
+
+With `SHUTTLE_CHECKOUT` unset or empty the live tests skip, as does the test that compares the pinned copy with a checkout. The offline cases still run and the skips count in `Ran N`, so the check passes; the hosted job runs this way. With it set, `./checks/all.sh` runs the live tests in each pass whose interpreter is under `/usr`.

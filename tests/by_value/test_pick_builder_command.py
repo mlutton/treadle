@@ -124,6 +124,14 @@ class RoleSteps(Base):
         self.assertEqual(request["executor"]["settings"]["arguments"], [str(self.fixture.support / "builder.py")])
         self.assertEqual(self.request(judge)["changes_to_place"], "not")
 
+    def test_pick_builder_command_each_role_request_starts_the_executing_interpreter(self):
+        """Pins behaviour that was already there. It can only fail where the tests run on another interpreter than the
+        one a wrong request would name."""
+        self.make([built(), ran(), judged()])
+        build, _, judge = self.outcome(0, "pass")["runs"]
+        for run in (build, judge):
+            self.assertEqual(self.request(run)["executor"]["settings"]["command"], sys.executable)
+
     def test_pick_builder_command_a_claim_of_completion_does_not_meet_a_failing_check(self):
         self.make([built(), ran(1), judged()])
         outcome = self.outcome(1, "ejected")

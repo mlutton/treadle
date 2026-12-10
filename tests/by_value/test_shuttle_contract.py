@@ -17,10 +17,11 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests/by_value"))
 
 import json_schema  # noqa: E402
+import pick_rehearsal as rehearsal  # noqa: E402
 
 from treadle.core import shuttle as core  # noqa: E402
 
-COPY = ROOT / "tests/data/shuttle-contract"
+COPY = rehearsal.COPY
 
 
 def load(relative: str) -> dict:
@@ -106,12 +107,7 @@ class TheCopy(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("SHUTTLE_CHECKOUT"), "SHUTTLE_CHECKOUT is not set")
     def test_the_copy_is_the_checkouts(self):
-        theirs = Path(os.environ["SHUTTLE_CHECKOUT"]) / "contract"
-        copied = [p.relative_to(COPY) for p in sorted(COPY.rglob("*.json"))]
-        for relative in copied:
-            self.assertEqual((COPY / relative).read_bytes(), (theirs / relative).read_bytes(), str(relative))
-        for folder in ("samples/shapes", "samples/outcomes"):
-            self.assertEqual(sorted(p.name for p in (COPY / folder).iterdir()), sorted(p.name for p in (theirs / folder).iterdir()))
+        self.assertEqual(rehearsal.contract_differences(Path(os.environ["SHUTTLE_CHECKOUT"]) / "contract"), ())
 
 
 class Records(unittest.TestCase):
