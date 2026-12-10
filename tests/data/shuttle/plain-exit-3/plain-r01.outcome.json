@@ -1,8 +1,8 @@
 {
   "header": {
-    "record_id": "4b69999388c34661b3f6c64b63e902f0",
+    "record_id": "d506111d505c48f5bb550e4449f4ec19",
     "record_type": "outcome",
-    "time": "2026-12-04T21:47:37.502+00:00",
+    "time": "2026-12-10T21:01:21.308+00:00",
     "request_id": "plain-r01",
     "thread": "slugify",
     "round": 1,
@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "receipt": {
     "ending": {
@@ -32,7 +32,7 @@
       },
       "receipt_id": {
         "state": "value",
-        "value": "550e2a95ed33426f997cb7efad9396c2"
+        "value": "4227bbf801e847a282f7cac390bf25a2"
       },
       "everything_stopped": {
         "state": "value",
@@ -44,17 +44,29 @@
         "state": "value",
         "value": "0.0.1"
       },
+      "execution_commit": {
+        "state": "value",
+        "value": "9228ed799a65e9e540868d9be2cffaf796ad5d7b"
+      },
+      "program_found_at": {
+        "state": "value",
+        "value": "/usr/bin/sh"
+      },
+      "program_resolves_to": {
+        "state": "value",
+        "value": "/usr/bin/bash"
+      },
       "host": {
         "state": "value",
         "value": "example-host"
       },
       "started_at": {
         "state": "value",
-        "value": "2026-12-04T21:47:37.423+00:00"
+        "value": "2026-12-10T21:01:21.242+00:00"
       },
       "ended_at": {
         "state": "value",
-        "value": "2026-12-04T21:47:37.461+00:00"
+        "value": "2026-12-10T21:01:21.266+00:00"
       },
       "observed_runtime": {
         "state": "not built",
@@ -62,19 +74,19 @@
       },
       "duration_gates_seconds": {
         "state": "value",
-        "value": 3.8080033846199512e-06
+        "value": 3.156019374728203e-06
       },
       "duration_opening_freeze_seconds": {
         "state": "value",
-        "value": 0.004027977993246168
+        "value": 0.004013688012491912
       },
       "duration_executor_seconds": {
         "state": "value",
-        "value": 0.03871809097472578
+        "value": 0.023482148011680692
       },
       "duration_closing_freeze_seconds": {
         "state": "value",
-        "value": 0.03510360899963416
+        "value": 0.036552629026118666
       },
       "duration_delivery_seconds": {
         "state": "not built",
@@ -82,7 +94,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "b12d249cb424285da139eeb956aabc44d759a5cba137835283b48ee27101fb7c"
+        "value": "506639385286e7f77a9367af47cdccca58713619a623ee324417f321c1a37a60"
       },
       "reference_hashes": {
         "state": "none",
@@ -90,11 +102,15 @@
       },
       "fingerprint_before": {
         "state": "value",
-        "value": "21c67d9aade92d6d08734187172a2a09a6ed087b"
+        "value": "2379dca80d9e47c938402678cdd72917e9c354ef"
       },
       "fingerprint_after": {
         "state": "value",
-        "value": "21c67d9aade92d6d08734187172a2a09a6ed087b"
+        "value": "2379dca80d9e47c938402678cdd72917e9c354ef"
+      },
+      "closing_reference": {
+        "state": "none",
+        "value": null
       },
       "changed_nothing": {
         "state": "value",
@@ -227,7 +243,7 @@
           "reason": null,
           "ended": "failed",
           "answer": "no_answer",
-          "seconds": 0.03871809097472578
+          "seconds": 0.023482148011680692
         }
       },
       "closing_part": {

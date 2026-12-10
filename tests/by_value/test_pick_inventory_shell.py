@@ -173,7 +173,7 @@ class Inventory(Case):
         good = json.dumps({"header": header, "input": json.dumps({})}).encode()
         (self.root / "records/plain-r01.request.json").write_bytes(good)
         self.assertIn("plain-r01.request.json", self.names(self.read(None)))
-        for change in ({"record_version": 12}, {"request_id": "other"}, {"round": 9}, {"record_type": "outcome"}):
+        for change in ({"record_version": 12}, {"record_version": 13}, {"request_id": "other"}, {"round": 9}, {"record_type": "outcome"}):
             (self.root / "records/plain-r01.request.json").write_bytes(json.dumps({"header": {**header, **change}, "input": "{}"}).encode())
             self.assertNotIn("plain-r01.request.json", self.names(self.read(None)), change)
 

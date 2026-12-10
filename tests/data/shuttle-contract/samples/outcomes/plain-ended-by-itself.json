@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "receipt": {
     "ending": {
@@ -43,6 +43,18 @@
       "execution_version": {
         "state": "value",
         "value": "0.0.1"
+      },
+      "execution_commit": {
+        "state": "value",
+        "value": "4c934825e6afcef98cc5c74850dff343378f4e75"
+      },
+      "program_found_at": {
+        "state": "value",
+        "value": "/usr/bin/tool"
+      },
+      "program_resolves_to": {
+        "state": "value",
+        "value": "/usr/bin/tool"
       },
       "host": {
         "state": "value",
@@ -95,6 +107,10 @@
       "fingerprint_after": {
         "state": "value",
         "value": "695226c6d7cad4a0c02c3720f6e96ac2403a3b7c"
+      },
+      "closing_reference": {
+        "state": "none",
+        "value": null
       },
       "changed_nothing": {
         "state": "value",

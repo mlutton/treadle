@@ -1,8 +1,8 @@
 {
   "header": {
-    "record_id": "0b5d8f5137b148a8ad7530469ed84d46",
+    "record_id": "b984bd5317884150a1e57a5ece3bf38f",
     "record_type": "outcome",
-    "time": "2026-12-04T21:47:37.858+00:00",
+    "time": "2026-12-10T21:01:21.750+00:00",
     "request_id": "slugify-r04",
     "thread": "slugify",
     "round": 1,
@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "statement_in_closing_call",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "receipt": {
     "ending": {
@@ -32,7 +32,7 @@
       },
       "receipt_id": {
         "state": "value",
-        "value": "a73d552a7d0a448aa3531a1bc8d581df"
+        "value": "0423a8a0985c4a518914012d801f06c1"
       },
       "everything_stopped": {
         "state": "none",
@@ -43,6 +43,18 @@
       "execution_version": {
         "state": "value",
         "value": "0.0.1"
+      },
+      "execution_commit": {
+        "state": "value",
+        "value": "9228ed799a65e9e540868d9be2cffaf796ad5d7b"
+      },
+      "program_found_at": {
+        "state": "none",
+        "value": null
+      },
+      "program_resolves_to": {
+        "state": "none",
+        "value": null
       },
       "host": {
         "state": "value",
@@ -82,7 +94,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "e1bbcfcb79165bc2338288c0c3cb6790dcfd1b1c1134051224c8aa4e5dae8e4a"
+        "value": "bd3c0086e1b410d484bcdf6e2d890800efb0ec78821a13295f44c3e4f695d2f6"
       },
       "reference_hashes": {
         "state": "value",
@@ -97,6 +109,10 @@
         "value": null
       },
       "fingerprint_after": {
+        "state": "none",
+        "value": null
+      },
+      "closing_reference": {
         "state": "none",
         "value": null
       },
