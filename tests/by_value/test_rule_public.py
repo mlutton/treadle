@@ -169,7 +169,8 @@ class Refusing(Base):
                 os.write(master, typed)
                 done = subprocess.run(
                     [sys.executable, "-B", "-m", "treadle", "rule", first, "accept", "--reason", "why"], cwd=self.fixture.treadle,
-                    env=self.environ(), stdin=slave, capture_output=True, text=True, timeout=harness.COMMAND_TIMEOUT_SECONDS,
+                    env=self.environ(PYTHONIOENCODING="utf-8:strict"),  # as under a UTF-8 locale, where a bad byte raises
+                    stdin=slave, capture_output=True, text=True, timeout=harness.COMMAND_TIMEOUT_SECONDS,
                 )  # fmt: skip
                 self.refused((done.returncode, done.stderr), 3, "was not the pick id", before)
 
