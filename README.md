@@ -169,7 +169,8 @@ state folder named by `TREADLE_STATE`; Treadle refuses to go on without both,
 and refuses either one inside the repository worked on, inside Treadle's
 checkout, inside another git working folder, or inside the other. Each pick has
 one folder: the item (written once), an append-only file of state lines, the
-outcome (written once) and one file per ruling. Each write is one commit, made
+outcome (written once), the fix item of a `fix` ending (`fix-item.json`, written
+once, in the outcome's own commit) and one file per ruling. Each write is one commit, made
 under a lock; a failed commit raises and the folder is put back to the last
 commit. Nothing is pushed. Only pointers and hashes belong in it, never source.
 
@@ -182,6 +183,14 @@ commit. Nothing is pushed. Only pointers and hashes belong in it, never source.
 ## Admitting a pick
 
 `treadle/core/pick_command.py` decides, on values, whether `python3 -m treadle pick <item file>` may start a pick, and `treadle/shell/pick_admission.py` (with `treadle/shell/checkout_facts.py` for what is at a checkout) reads what it needs. `admit_pick(["pick", item file], environ)` returns an `Admitted` (the core's `Admission`, and the ledger already open) or a `Refusal` with a fixed `code` and exit 2 (arguments) or 3 (an input); an unexpected error or a stop signal is not caught, so the command's boundary can report it with exit 4. The first matching row wins, in the order the module's docstring lists: arguments, the item (JSON, `item/1` only, then `pick_ids.check_item`), the ledger and state settings, their location, the cabinet (which may not hold or be inside the ledger or the state folder), the reach plan (one for each script of a used role, the judge's included, and one with no script for the codex roles), `TREADLE_SHUTTLE` (absolute, existing, the root of a git checkout holding `shuttle/__main__.py`), Treadle's own checkout, a readable HEAD for each checkout, a clean tree for each (an untracked file counts, and so does any ignored file that is not known to be harmless: an interpreter cache, anything below a top folder whose name starts with a dot such as `.venv`, or a top-level file with no import suffix), and the optional `repositories.json` in the cabinet. That file is an object of `repo:<owner>/<name>` keys and absolute paths of existing git checkout roots, with no link in any path; a checkout may have changes. Only the entry for the item's repository is used, as the local source and the worked-on root; a fixture's worked-on root is its folder below the item's. Nothing is compared with Shuttle's contract files. The ledger is opened last, with the worked-on roots and no git ceiling, so a refused admission makes no ledger. `start_admitted_pick(admitted, pick_id)` calls `start_pick` once, with the repository of the admitted source as the pick's repository.
+
+## Fix items
+
+When the judge's verdict is `fix`, the pick writes the next item beside its outcome: `picks/<pick id>/fix-item.json` in the ledger. Standard error says `Fix item: picks/<pick id>/fix-item.json`, or `No fix item: <reason>` when none could be made, in which case the outcome is committed all the same with `linked_item` null. The item carries each check that was not met as observed (name, exit code, end of its output) and the judge's reasons, a claim, in `parent.reason`. Nothing starts by itself.
+
+To run one, copy `fix-item.json` into the folder that holds the parent's item file, where its relative `support` and `may_see` folders resolve, and run `python3 -m treadle pick <that file>`. It needs no ruling while its line is free. Its `checks` may be added to and its `additional_context` changed; every other field must be as written, or the pick is refused with exit 3. A check may not use a name an earlier item of the chain uses. The checks run are the oldest item's first, down to the added ones, and the outcome names for each the item it came from and that item's sha256. The place is made from the parent's closing commit, which is kept in the working clone. The ledger must already exist: running a fix item makes none.
+
+Admission differs from a first item's: after the item's own rows come the ledger and state settings and their location, then the ledger that is there already and the parent pick in it, and then the other rows below. `treadle/core/pick_fix.py` holds these decisions, on values.
 
 ## A pick's places
 

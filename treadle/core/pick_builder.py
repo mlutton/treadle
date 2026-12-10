@@ -30,9 +30,26 @@ def builder_shape() -> dict:
     }
 
 
+def _earlier_lines(item: Mapping) -> list[str]:
+    """For a fix item, two separate parts: what the earlier attempt observed, and why it was judged to need a fix,
+    marked as the claim it is. Every quoted line is behind the judge instruction's marker. Nothing for another item."""
+    parent = item.get("parent")
+    if parent is None or parent["link"] != "fix":
+        return []
+    lines = ["An earlier attempt at this work was not accepted. The checks it ran that were not met, as observed:"]
+    for seen in item["earlier_observed"]:
+        lines += pick_judge.check_lines(seen)
+    if not item["earlier_observed"]:
+        lines.append("- no check it ran was left unmet")
+    lines += ["", "Why it was judged to need a fix. This is the judge's claim, not an observation:"]
+    lines += [f"{pick_judge.OUTPUT_MARK}{line}" for line in parent["reason"].splitlines()]
+    lines.append("")
+    return lines
+
+
 def builder_instruction(item: Mapping) -> str:
-    """The instruction of a role step: the ask, the cases, what is outside the work and the item's additional
-    context when it is not blank. `item` is an item of version 1. Shuttle appends its own notice after this text;
+    """The instruction of a role step: the ask, the cases, what is outside the work, the item's additional
+    context when it is not blank and, for a fix item, `_earlier_lines`. `item` is an item of version 1. Shuttle appends its own notice after this text;
     the statement is asked for there."""
     lines = [
         "Task: do the work asked for in this folder.",
@@ -48,6 +65,7 @@ def builder_instruction(item: Mapping) -> str:
     ]
     if item["additional_context"].strip():
         lines += ["Additional context:", item["additional_context"], ""]
+    lines += _earlier_lines(item)
     lines.append("The role file and the model file are provided as references. Read them first.")
     return "\n".join(lines) + "\n"
 

@@ -77,7 +77,9 @@ class CheckItemTests(unittest.TestCase):
         parent = {"item": "earlier", "link": "fix", "reason": "why"}
         outcome = {"path": "o.json", "sha256": "a" * 64, "closing_commit": "b" * 40}
         cases = {
-            "parent": (item(parent=parent), "parent_given"),
+            "a fix parent with no outcome": (item(parent=parent), "fix_without_outcome"),
+            "a re-run parent": (item(parent={**parent, "link": "re-run"}), "parent_given"),
+            "a reshape parent": (item(parent={**parent, "link": "reshape"}), "parent_given"),
             "outcome": (item(place={"fixture": None, "repository": None, "outcome": outcome, "support": None}), "outcome_given"),
             "inherited checks": (item(inherits_checks_from=["earlier"]), "inherited_checks_given"),
             "earlier observations": (item(earlier_observed=[{"name": "c", "phase": "check", "exit_code": 1, "output_tail": ""}]), "earlier_observations_given"),
@@ -86,6 +88,18 @@ class CheckItemTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = check(document)
                 self.assertEqual((core.ADMISSION, code, 3), refused(result))
+
+    def test_pick_ids_a_fix_item_is_admitted_with_no_source_yet(self):
+        outcome = {"path": "greet-aaaaaaaa/outcome.json", "sha256": "a" * 64, "closing_commit": "b" * 40}
+        fix = item(
+            parent={"item": "earlier", "link": "fix", "reason": "why"},
+            place={"fixture": None, "repository": None, "outcome": outcome, "support": None},
+            inherits_checks_from=["earlier"],
+            earlier_observed=[{"name": "c", "phase": "check", "exit_code": 1, "output_tail": ""}],
+        )
+        admitted = check(fix)
+        self.assertIsInstance(admitted, core.Admitted, admitted)
+        self.assertIsNone(admitted.source)
 
     def test_pick_ids_a_role_step_is_admitted(self):
         steps = [{"name": "work", "command": None, "role": "builder", "time_limit_seconds": 60}]
@@ -115,7 +129,7 @@ class CheckItemTests(unittest.TestCase):
         parent = {"item": "earlier", "link": "fix", "reason": "why"}
         steps = [{"name": "work", "command": None, "role": "builder", "time_limit_seconds": 60}]
         self.assertEqual("item_id_leading_dash", check(item(id="-a", parent=parent, steps=steps)).code)
-        self.assertEqual("parent_given", check(item(parent=parent, steps=steps)).code)
+        self.assertEqual("fix_without_outcome", check(item(parent=parent, steps=steps)).code)
 
     def test_pick_ids_a_place_that_names_a_repository_is_admitted_with_its_commit(self):
         place = {"fixture": None, "repository": {"name": "repo:owner/name", "commit": "c" * 40}, "outcome": None, "support": None}

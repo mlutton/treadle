@@ -2,7 +2,8 @@
 
 `admit_pick(argv, environ)` reads what the core needs, in the order the dependencies allow, hands it all to
 `check_admission` and, only when that admits, opens the ledger (the one write; a new ledger folder gets its
-marker commit). A refusal is returned, never raised. A ledger that cannot be used for another reason than its settings or
+marker commit). A fix item is the exception: it is read against a ledger that is there already, before the other
+rows, and admission makes none. A refusal is returned, never raised. A ledger that cannot be used for another reason than its settings or
 location (a failed or damaged one) is not a refusal: it raises, and the boundary reports it with exit 4. An unexpected error and a stop signal are not caught: the
 command's boundary reports them (exit 4), and nothing has been started.
 
@@ -23,6 +24,7 @@ from pathlib import Path
 
 from treadle.core import ledger as ledger_core
 from treadle.core import pick_command as core
+from treadle.core import pick_fix as fix_core
 from treadle.core import pick_reach as reach_core
 from treadle.core import pick_routing as routing_core
 from treadle.shell import pick_reach, pick_routing, schema, state_folder
@@ -100,6 +102,42 @@ def _plans(core_item: core.Judged, item_root: str, worked_on: tuple[str, ...], p
     return tuple(plans)
 
 
+# The parent of a fix item
+
+
+def _from_parent(item: core.Judged, environ: Mapping[str, str], treadle: str) -> tuple[core.Judged, Ledger] | core.Refusal:
+    """A fix item held to the ledger: the settings and their location, a ledger that is there already, the item against
+    the parent's stored fix item and outcome, and the chain's checks. Nothing is written."""
+    settings = _locate(environ, (), treadle)
+    if isinstance(settings.read, ledger_core.Refusal):
+        return core.as_refusal(settings.read)
+    if isinstance(settings.located, core.Refusal):
+        return settings.located
+    try:
+        book = Ledger.open_existing(Settings.from_environment(environ), checkout=Path(treadle))
+    except SettingsRefused as error:
+        return _refusal_of(error)
+    parent = fix_core.parent_pick(item.document)
+    if isinstance(parent, fix_core.Refusal):
+        return core.as_refusal(parent)
+    refused = fix_core.check_released(item.document, parent, book.fix_item(parent), book.outcome_text(parent))
+    if refused is not None:
+        return core.as_refusal(refused)
+    chain, seen, pick = [], set(), parent
+    while pick is not None:
+        step = fix_core.ancestor(pick, seen, book.item(pick), book.outcome(pick))
+        if isinstance(step, fix_core.Refusal):
+            return core.as_refusal(step)
+        seen.add(pick)
+        chain.append(step[0])
+        pick = step[1]
+    resolved = fix_core.resolve_checks(item.document, item.sha256, chain)
+    if isinstance(resolved, fix_core.Refusal):
+        return core.as_refusal(resolved)
+    judged = core.on_chain(item, book.lines(parent)[0]["repository"], resolved.document, resolved.origins)
+    return judged if isinstance(judged, core.Refusal) else (judged, book)
+
+
 # The admission
 
 
@@ -133,6 +171,12 @@ def admit_at(argv: list[str], environ: Mapping[str, str], treadle: str) -> Admit
     item = core.judge_item(_item_read(path))
     if isinstance(item, core.Refusal):
         return item
+    opened = None
+    if item.admitted.source is None:  # a fix item
+        found = _from_parent(item, environ, treadle)
+        if isinstance(found, core.Refusal):
+            return found
+        item, opened = found
     shuttle_setting = environ.get(core.SHUTTLE_SETTING)
     own_facts = look_at_checkout(treadle, False)
     shuttle_facts = look_at_checkout(shuttle_setting, True)
@@ -168,10 +212,11 @@ def admit_at(argv: list[str], environ: Mapping[str, str], treadle: str) -> Admit
     result = core.check_admission(argv, settings, item, roots, cabinet, reach, item_root, worked_on)
     if isinstance(result, core.Refusal):
         return result
-    try:
-        opened = Ledger.open(Settings.from_environment(environ), worked_on=[Path(root) for root in worked_on], checkout=Path(treadle))
-    except SettingsRefused as error:
-        return _refusal_of(error)
+    if opened is None:  # a first item may make the ledger; a fix item's is open already and its location was checked
+        try:
+            opened = Ledger.open(Settings.from_environment(environ), worked_on=[Path(root) for root in worked_on], checkout=Path(treadle))
+        except SettingsRefused as error:
+            return _refusal_of(error)
     return Admitted(result, opened, Path(result.located.state_path))
 
 

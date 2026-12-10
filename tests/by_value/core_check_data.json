@@ -9,6 +9,7 @@
     "pick_builder.py",
     "pick_checkpoint.py",
     "pick_command.py",
+    "pick_fix.py",
     "pick_ids.py",
     "pick_inventory.py",
     "pick_judge.py",

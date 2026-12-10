@@ -388,7 +388,8 @@ class Committed(Base):
         self.make([ran(), judged(verdict)])
         got = self.command()
         pick_id = self.one_pick()
-        self.assertEqual(got, (exit_code, f"picks/{pick_id}/outcome.json\n", ""))
+        errors = f"Fix item: picks/{pick_id}/fix-item.json\n" if verdict == "fix" else ""
+        self.assertEqual(got, (exit_code, f"picks/{pick_id}/outcome.json\n", errors))
         self.assertEqual(self.states(pick_id), [STARTED, RUNNING, SETTLED, RUNNING, SETTLED, ENDED])
         self.assertCommitted(pick_id, verdict)
 

@@ -89,12 +89,14 @@ def append_running(session: PickSession, line: dict) -> None:
         tx.append_state(session.pick.pick, text)
 
 
-def finish_pick(session: PickSession, outcome: dict, ending: str) -> None:
-    """Commit the outcome and the ended line together. The pick takes no further line; the lock stays taken until close."""
+def finish_pick(session: PickSession, outcome: dict, ending: str, fix_item: dict | None = None) -> None:
+    """Commit the outcome, the fix item when there is one, and the ended line together. The pick takes no further line; the lock stays taken until close."""
     _check_live(session)
     ended = raise_if_refused(core.ended_line(ending, _now()))
     with session.ledger.write(f"end {session.pick.pick}") as tx:
         tx.write_outcome(session.pick.pick, outcome)
+        if fix_item is not None:
+            tx.write_fix_item(session.pick.pick, fix_item)
         tx.append_state(session.pick.pick, ended)
 
 

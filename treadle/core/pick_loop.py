@@ -17,7 +17,7 @@ facts of each call, hands them to these functions and carries out the answers. T
 - `returned` and `unreturned_continues`: whether Shuttle's record proves the run's box was seen empty, and the local
   failure for a verdict that would go on without that proof;
 - `exit_for`: the exit of the command for each way it ends, the table below;
-- `abandoned_line`, `left_line` and `path_line`: the exact text the command prints.
+- `abandoned_line`, `left_line`, `fix_item_line`, `no_fix_item_line` and `path_line`: the exact text the command prints.
 
 The exit table, first matching way wins. A way marked "its producer" takes the exit the module that found it assigns,
 and `exit_for` refuses any other:
@@ -322,6 +322,14 @@ def left_lines(left: Sequence[tuple[str, str]]) -> list[str]:
 def outcome_path(pick_id: str) -> str:
     """The outcome file of a pick, relative to the ledger."""
     return ledger.pick_path(pick_id, ledger.OUTCOME_FILE)
+
+
+def fix_item_line(pick_id: str) -> str:
+    return f"Fix item: {ledger.pick_path(pick_id, ledger.FIX_ITEM_FILE)}\n"
+
+
+def no_fix_item_line(reason: str) -> str:
+    return f"No fix item: {ledger.one_line(reason)}\n"
 
 
 def path_line(path: str) -> str:

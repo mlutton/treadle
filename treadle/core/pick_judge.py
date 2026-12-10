@@ -35,6 +35,7 @@ PICK_EXIT_PASS, PICK_EXIT_OTHER = 0, 1
 STATEMENT_CLAIM_ABOUT = "The verdict on the work: pass, fix, reshape, assumed or cannot_rule."
 REASONS_ABOUT = "The reasons for the verdict, one short sentence each; the list may be empty."
 TAIL_LINES = 40  # the most lines of a check's output tail the instruction carries
+OUTPUT_MARK = "    | "  # put before each line of text an instruction quotes
 
 
 def judge_shape() -> dict:
@@ -73,12 +74,13 @@ def _is_exit_code(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _check_lines(check: Mapping) -> list[str]:
+def check_lines(check: Mapping) -> list[str]:
     """One check as observed: its name and exit code, then the tail of its output, each line behind a
-    marker so that no line of the output can pass for a line of the instruction or of Shuttle's notice."""
+    marker so that no line of the output can pass for a line of the instruction or of Shuttle's notice. A role
+    step's instruction lists a fix item's earlier observations the same way."""
     lines = [f"- {check['name']}: {_exit_text(check['exit_code'])}"]
     for line in str(check["output_tail"]).strip().splitlines()[-TAIL_LINES:]:
-        lines.append(f"    | {line}")
+        lines.append(f"{OUTPUT_MARK}{line}")
     return lines
 
 
@@ -103,7 +105,7 @@ def judge_instruction(item: Mapping, checks: Sequence[Mapping]) -> str:
         "The caller ran these checks in this folder after the work. They are observed facts, not claims:",
     ]
     for check in checks:
-        lines += _check_lines(check)
+        lines += check_lines(check)
     if not checks:
         lines.append("- no checks were run")
     lines += [
