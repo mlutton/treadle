@@ -3,6 +3,8 @@
 Opt-in: with `SHUTTLE_CHECKOUT` unset or empty both tests skip (README, "Rehearsal against Shuttle"). With it set,
 a host or checkout that cannot serve fails the test before any fixture is made. Each pick has its own ledger, state
 folder and cabinet in the test's temporary folder; Shuttle's run areas are its own and are left alone.
+
+Both tests pin behaviour that was already there.
 """
 
 import json

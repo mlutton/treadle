@@ -8,7 +8,9 @@ copy with a checkout.
 
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -108,6 +110,18 @@ class TheCopy(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("SHUTTLE_CHECKOUT"), "SHUTTLE_CHECKOUT is not set")
     def test_the_copy_is_the_checkouts(self):
         self.assertEqual(rehearsal.contract_differences(Path(os.environ["SHUTTLE_CHECKOUT"]) / "contract"), ())
+
+    def test_the_comparison_names_each_file_that_differs(self):
+        """The comparison itself, on a copy made here, so it runs with no checkout."""
+        with tempfile.TemporaryDirectory() as folder:
+            theirs = Path(folder) / "contract"
+            shutil.copytree(COPY, theirs)
+            self.assertEqual(rehearsal.contract_differences(theirs), ())
+            (theirs / "lock.json").write_bytes(b"{}\n")
+            (theirs / "samples/shapes/verdict.json").unlink()
+            (theirs / "samples/outcomes/new.txt").write_bytes(b"")
+            self.assertEqual(rehearsal.contract_differences(theirs), ("lock.json", "samples/outcomes/new.txt", "samples/shapes/verdict.json"))
+            self.assertIn("request.schema.json", rehearsal.contract_differences(Path(folder) / "absent"))
 
 
 class Records(unittest.TestCase):
