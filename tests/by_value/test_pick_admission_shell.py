@@ -433,7 +433,7 @@ class StartTests(Base):
         found = self.admit()
         with mock.patch.object(shell, "start_pick", return_value="session") as start:
             self.assertEqual("session", shell.start_admitted_pick(found, "greet-00000001"))
-        start.assert_called_once_with(found.ledger, found.state, "greet-00000001", "greet", "fixture:fixture", LINE, item())
+        start.assert_called_once_with(found.ledger, found.state, "greet-00000001", "greet", "fixture:fixture", LINE, item(), max_fixes=2)
 
     def test_pick_admission_a_start_takes_the_line_and_commits_the_start(self):
         found = self.admit()

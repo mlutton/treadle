@@ -266,7 +266,7 @@ ALLOWED_NAMES = {
     "signal": frozenset({"signal", "getsignal"}),
     "stat": frozenset(),
     "subprocess": frozenset({"Popen", "run", "CompletedProcess", "TimeoutExpired"}),
-    "sys": frozenset({"executable", "argv", "stdout", "stderr"}),  # stdout and stderr: the pick command writes its path and its one-line failures
+    "sys": frozenset({"executable", "argv", "stdin", "stdout", "stderr"}),  # stdout and stderr: the pick command writes its path and its one-line failures; stdin: a ruling is typed at a terminal
     "tempfile": frozenset(),
     "typing": frozenset({"Any", "NamedTuple"}),
 }

@@ -22,6 +22,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from treadle.core import inflight as inflight_core
 from treadle.core import ledger as ledger_core
 from treadle.core import pick_command as core
 from treadle.core import pick_fix as fix_core
@@ -113,6 +114,8 @@ def _from_parent(item: core.Judged, environ: Mapping[str, str], treadle: str) ->
         return core.as_refusal(settings.read)
     if isinstance(settings.located, core.Refusal):
         return settings.located
+    if isinstance(settings.max_fixes, ledger_core.Refusal):
+        return core.as_refusal(settings.max_fixes)
     try:
         book = Ledger.open_existing(Settings.from_environment(environ), checkout=Path(treadle))
     except SettingsRefused as error:
@@ -153,7 +156,7 @@ def _locate(environ: Mapping[str, str], worked_on: tuple[str, ...], checkout: st
         ledger_real, state_real = check_locations(Settings.from_environment(environ), worked_on=[Path(root) for root in worked_on], checkout=Path(checkout))
     except SettingsRefused as error:
         return core.SettingsFacts(read, _refusal_of(error))
-    return core.SettingsFacts(read, core.Located(str(ledger_real), str(state_real)))
+    return core.SettingsFacts(read, core.Located(str(ledger_real), str(state_real)), inflight_core.read_max_fixes(environ))
 
 
 def admit_pick(argv: list[str], environ: Mapping[str, str]) -> Admitted | core.Refusal:
@@ -238,4 +241,5 @@ def start_admitted_pick(admitted: Admitted, pick_id: str) -> PickSession:
         values.item.source.repository,
         values.item.line_of_work,
         dict(values.document),
+        max_fixes=values.max_fixes,
     )

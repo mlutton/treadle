@@ -12,8 +12,8 @@ anything.
 
 A line of work is `free` (no lock taken, nothing awaiting a ruling), `open` (the
 lock is taken, so a pick is alive) or `held` (an ejection or a reshape, or as
-many fix items in a row as the limit, awaits a ruling). Open and held both
-refuse a pick.
+many fix endings since the last pass or ruling as the limit, awaits a ruling).
+Open and held both refuse a pick. The limit is the setting `TREADLE_MAX_FIXES`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -34,9 +34,12 @@ STARTED, RUNNING, ENDED, ABANDONED, RULED = "started", "running", "ended", "aban
 IN_FLIGHT_STATES = frozenset({STARTED, RUNNING})
 ENDINGS_THAT_HOLD = frozenset({"ejected", "reshape"})
 FIX = "fix"
+PASS = "pass"  # the one ending that starts the count of fix endings again
 
-# After this many fix items in a row on one line the line is held. A setting in the end; this is its default.
+# After this many fix endings on one line since its last pass or ruling, the line is held.
+MAX_FIXES_SETTING = "TREADLE_MAX_FIXES"
 DEFAULT_MAX_FIXES = 2
+_DIGITS = frozenset("0123456789")
 
 _SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.")
 
@@ -57,6 +60,16 @@ def lock_file_name(line: object) -> str | Refusal:
         return refusal
     assert isinstance(line, str)
     return "".join(c if c in _SAFE else f"%{ord(c):02X}" for c in line) + LOCK_SUFFIX
+
+
+def read_max_fixes(environ: Mapping[str, str]) -> int | Refusal:
+    """The fix limit: the default when the setting is unset, else a number from 1 to 99 written plainly."""
+    value = environ.get(MAX_FIXES_SETTING)
+    if value is None:
+        return DEFAULT_MAX_FIXES
+    if len(value) not in (1, 2) or not set(value) <= _DIGITS or value[0] == "0":
+        return _refuse(BAD_FACT, "bad_max_fixes_setting", f"the setting {MAX_FIXES_SETTING} must be a number from 1 to 99, or unset: {value!r}")
+    return int(value)
 
 
 @dataclass(frozen=True)
@@ -97,8 +110,9 @@ def is_held(line: str, views: Sequence[PickView], max_fixes: int = DEFAULT_MAX_F
     """Does the line await a ruling?
 
     Walk the picks oldest first. An ejection or a reshape holds the line; so do
-    max_fixes fix endings in a row. A ruling frees it; so does any other ending
-    (a pass, say). A pick abandoned or still in flight changes nothing.
+    max_fixes fix endings since the last pass or ruling. Only a pass or a ruling
+    frees it and starts the count again: any other ending, and a pick abandoned
+    or still in flight, changes nothing.
     """
     held, fixes = False, 0
     for view in picks_on_line(line, views):
@@ -112,9 +126,22 @@ def is_held(line: str, views: Sequence[PickView], max_fixes: int = DEFAULT_MAX_F
             elif ending == FIX:
                 fixes += 1
                 held = held or fixes >= max_fixes
-            else:
+            elif ending == PASS:
                 held, fixes = False, 0
     return held
+
+
+def holding_pick(line: str, views: Sequence[PickView], max_fixes: int = DEFAULT_MAX_FIXES) -> PickView | None:
+    """The pick that holds a held line, or None when the line is not held: the newest pick on the line that ended
+    `ejected`, `reshape` or `fix`. A ruling is made on that pick and no other."""
+    if not is_held(line, views, max_fixes):
+        return None
+    holding = [
+        view
+        for view in picks_on_line(line, views)
+        if _last_state(view) == ENDED and view.lines[-1].get("ending") in ENDINGS_THAT_HOLD | {FIX}
+    ]
+    return holding[-1] if holding else None
 
 
 def line_status(

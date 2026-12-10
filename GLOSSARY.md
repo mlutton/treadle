@@ -52,7 +52,7 @@ _Not the same as_: middle-path's Ending, which is how a round stopped.
 The ending of a pick the loop could not settle. `ejected_because` says why: `pass_over_failed_check` (a pass verdict although a check failed), `no_verdict` (no verdict could be read), `cannot_rule` (the judge says it cannot rule) or `assumed` (the verdict was `assumed`, which is not acted on).
 
 **Ruling**:
-A file in the ledger that frees a held line of work; ruling on a line is the owner's. The ledger can write a numbered ruling file under a pick, each once, and any such file, or a state line `ruled`, frees the line as of that pick. A command for making one, and a shape for what it holds, are design; not yet built.
+A file in the ledger that frees a held line of work; ruling on a line is the owner's. The ledger can write a numbered ruling file under a pick, each once, and any such file, or a state line `ruled`, frees the line as of that pick. `python3 -m treadle rule` makes one, typed at a terminal, on the one pick that holds the line. It holds the schema word `ruling/1`, the pick, the decision (`release_fix`, `release_reshaped`, `accept` or `abandon`), the author, the time, the reason and the item it names, if any. Naming an item does not stop another running on the freed line.
 _Not the same as_: middle-path's ruling, which is a Judge's answer on one disputed finding.
 
 **Parent**:
@@ -76,7 +76,7 @@ The state of a line of work whose lock is not taken and which awaits no ruling.
 The state of a line of work whose lock is taken, which a living pick keeps. No new pick may start. Reading a line's status also takes the lock, for an instant.
 
 **Held**:
-The state of a line of work that awaits a ruling: after an ending of `ejected` or `reshape`, or after fix endings in a row up to a limit (2 unless the caller gives another). Another ending before the limit starts the count again. No new pick may start.
+The state of a line of work that awaits a ruling: after an ending of `ejected` or `reshape`, or once the `fix` endings since the last `pass` or ruling reach a limit (`TREADLE_MAX_FIXES`, 2 when unset). Only a `pass` or a ruling starts that count again. No new pick may start.
 _Avoid_: "held" for a lock; a lock is taken
 
 ### Where things are

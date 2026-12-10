@@ -358,6 +358,11 @@ class Ledger:
     def fix_item(self, pick: str) -> dict | None:
         return self._document(pick, core.FIX_ITEM_FILE)
 
+    def fix_item_text(self, pick: str) -> str | None:
+        """The committed fix item as text, for its hash."""
+        check_form("pick", pick)
+        return self._show(core.pick_path(pick, core.FIX_ITEM_FILE))
+
     def rulings(self, pick: str) -> list[dict]:
         check_form("pick", pick)
         numbers = core.ruling_numbers(self._names(core.pick_path(pick)))

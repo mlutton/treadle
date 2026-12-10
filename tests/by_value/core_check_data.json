@@ -20,6 +20,7 @@
     "pick_routing.py",
     "pick_session.py",
     "place.py",
+    "rule.py",
     "schema.py",
     "shapes.py",
     "shuttle.py",
