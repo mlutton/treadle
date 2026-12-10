@@ -210,6 +210,8 @@ The command reads `TREADLE_LEDGER`, `TREADLE_STATE`, `TREADLE_RULER` (the author
 
 The terminal and the typed id make a ruling a deliberate act, not a proof of who made it. The command cannot tell who typed: a program running as the same user can open a pseudo-terminal or write the ledger directly.
 
+Nor is the fix limit recorded in the ledger. It is read on each call, so a `pick` run with a higher `TREADLE_MAX_FIXES` starts on a line that `fix` endings held under a lower one, with no ruling: whoever sets the environment of `pick` sets the limit. A hold after `ejected` or `reshape` does not depend on it.
+
 `treadle/core/rule.py` decides, on values; `treadle/shell/rule.py` is the only code that writes a ruling.
 
 ## A pick's places
