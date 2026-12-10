@@ -28,7 +28,6 @@ RULING_SCHEMA = "ruling/1"
 RELEASE_FIX, RELEASE_RESHAPED, ACCEPT, ABANDON = "release-fix", "release-reshaped", "accept", "abandon"
 RECORDED = {RELEASE_FIX: "release_fix", RELEASE_RESHAPED: "release_reshaped", ACCEPT: "accept", ABANDON: "abandon"}
 RESHAPE = "reshape"
-EJECTED = "ejected"
 
 USAGE = (
     "usage: python3 -m treadle rule <pick id> release-fix|accept|abandon --reason <text>\n"
@@ -96,14 +95,14 @@ def read_ruler(environ: Mapping[str, str]) -> str | Refusal:
 
 def check_pick(pick: str, known: Sequence[str]) -> Refusal | None:
     if pick not in known:
-        return refuse("unknown_pick", f"the ledger holds no pick {pick}")
+        return refuse("unknown_pick", f"the ledger holds no pick {pick}; give a pick id from the ledger's picks folder")
     return None
 
 
 def check_lock(taken: bool, line: str) -> Refusal | None:
     """`taken` is whether this command got the line's lock."""
     if not taken:
-        return refuse("line_open", f"the line {line} is open: a pick or another ruling has its lock")
+        return refuse("line_open", f"the line {line} is open: a pick or another ruling has its lock; rule once it has ended")
     return None
 
 
@@ -150,7 +149,7 @@ def reshaped_item(judged: pick_command.Judged | pick_command.Refusal, ruled_item
 def check_decision(decision: str, ending: str) -> Refusal | None:
     """Which decision fits which ending of the holding pick."""
     if decision == RELEASE_FIX and ending != inflight.FIX:
-        return refuse("not_a_fix_ending", f"{RELEASE_FIX} is for a pick that ended fix; this one ended {ending}")
+        return refuse("not_a_fix_ending", f"{RELEASE_FIX} is for a pick that ended fix; this one ended {ending}: use {ACCEPT}, {ABANDON} or {RELEASE_RESHAPED}")
     return None
 
 
@@ -165,7 +164,7 @@ def released_fix(outcome: Mapping | None, fix_item_text: str | None) -> dict | R
 def check_typed(typed: str, pick: str) -> Refusal | None:
     """`typed` is the line read, with its newline; empty at the end of input."""
     if typed != f"{pick}\n":
-        return refuse("not_confirmed", f"the line typed was not the pick id {pick}")
+        return refuse("not_confirmed", f"the line typed was not the pick id {pick}; run the command again and type it exactly")
     return None
 
 

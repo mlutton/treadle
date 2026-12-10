@@ -194,7 +194,8 @@ class Chain(unittest.TestCase):
 
 class WorkedOn(unittest.TestCase):
     def test_pick_fix_a_fix_items_fixture_folder_stays_a_worked_on_root(self):
-        """Its place names an earlier outcome, so the fixture is known from the repository the ledger gave."""
+        """Its place names an earlier outcome, so the fixture is known from the repository the ledger gave.
+        Pins behaviour that was already there."""
         source = place.Source("fixture:items/greet", None, None)
         found = pick_command.worked_on_candidates(source, pick_command.Repositories(()), "/work/items-root")
         self.assertEqual(found, ("/work/items-root/items/greet",))

@@ -24,6 +24,15 @@ def item(**changes):
     }  # fmt: skip
 
 
+def fix_item():
+    """An item the item rows admit whose parent's link is `fix`, not `reshape`."""
+    outcome = {"path": "greet-0000000a/outcome.json", "sha256": "a" * 64, "closing_commit": "b" * 40}
+    return item(
+        parent={"item": "greet", "link": "fix", "reason": "why"},
+        place={"fixture": None, "repository": None, "outcome": outcome, "support": None},
+    )
+
+
 def judged(document):
     return pick_command.judge_item(pick_command.ItemRead(json.dumps(document).encode(), SHAPE))
 
@@ -146,6 +155,7 @@ class Decisions(unittest.TestCase):
             "not an item": (judged({"schema": "item/1"}), "greet", LINE, "bad_item"),
             "unreadable": (pick_command.refuse("item_unreadable", "x"), "greet", LINE, "item_unreadable"),
             "a first item": (judged(item(parent=None)), "greet", LINE, "not_reshaped"),
+            "a fix item": (judged(fix_item()), "greet", LINE, "not_reshaped"),
             "another parent": (judged(item()), "other", LINE, "other_parent"),
             "another line": (judged(item()), "greet", "repo:owner/name#13", "other_line"),
         }

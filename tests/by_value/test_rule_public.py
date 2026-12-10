@@ -163,10 +163,10 @@ class Refusing(Base):
         for name, (args, changes, exit_code, words) in rows.items():
             with self.subTest(name):
                 self.refused(self.rule(*args, environ=self.environ(**changes)), exit_code, words, before)
-        for name, typed in (("a wrong id", "greet-00000000"), ("the end of input", "\x04")):
+        for name, typed in (("a wrong id", b"greet-00000000\n"), ("the end of input", b"\x04"), ("bytes that are no text", b"\xff\n")):
             with self.subTest(name):
                 master, slave = self.terminal()
-                os.write(master, typed.encode() if typed == "\x04" else f"{typed}\n".encode())
+                os.write(master, typed)
                 done = subprocess.run(
                     [sys.executable, "-B", "-m", "treadle", "rule", first, "accept", "--reason", "why"], cwd=self.fixture.treadle,
                     env=self.environ(), stdin=slave, capture_output=True, text=True, timeout=harness.COMMAND_TIMEOUT_SECONDS,

@@ -83,7 +83,11 @@ def _rule(request: core.Request, environ: Mapping[str, str]) -> None:
         _show(f"Held because {core.why_held(held.ending, max_fixes)}.")
         _show(f"Decision: {request.decision}" + ("" if item is None else f" of the item {item['id']}"))
         _show("Type the pick id to make this ruling:")
-        _ok(core.check_typed(sys.stdin.readline(), held.pick))
+        try:
+            typed = sys.stdin.readline()
+        except UnicodeDecodeError:  # bytes that are no text are not the pick id: refused like any other line
+            typed = ""
+        _ok(core.check_typed(typed, held.pick))
         document = core.ruling_document(held.pick, request.decision, author, _now(), request.reason, item)
         with book.write(f"rule {held.pick}") as tx:
             tx.write_ruling(held.pick, document)
