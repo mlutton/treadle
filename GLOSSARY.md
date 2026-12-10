@@ -62,7 +62,7 @@ The item that another item follows, named in the follower's `parent` field with 
 How an item follows its parent: `fix`, `re-run` or `reshape`. These are words of the field, not terms of their own. The outcome's `linked_item` takes `fix` only.
 
 **Fix item**:
-An item that follows its parent with the link `fix`. The item shape lets it inherit checks, carry what the earlier pick observed and start from an earlier outcome. Writing one after a `fix` verdict is design; not yet built.
+An item that follows its parent with the link `fix`. A pick that ends `fix` writes it into its ledger folder as `fix-item.json`, in the same commit as the outcome. It starts from the parent's closing commit, inherits the earlier checks, and carries what the earlier pick observed apart from the judge's reasons, which are a claim. Writing it starts nothing.
 
 ### Lines of work
 

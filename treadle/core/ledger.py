@@ -233,6 +233,14 @@ def check_marker(text: str | None, named: object) -> Refusal | None:
     return None
 
 
+def check_existing(text: str | None, named: object) -> Refusal | None:
+    """A ledger that must be there already: `text` is the marker at its last commit, None when there is no commit,
+    no repository or no folder. Nothing is made."""
+    if text != MARKER_TEXT:
+        return _refuse(SETTINGS, "no_ledger", f"there is no ledger to read an earlier pick from: {named}")
+    return None
+
+
 # Texts
 
 
@@ -406,6 +414,7 @@ Step = MakeFolder | CreateFile | AppendLine
 ITEM_FILE = "item.json"
 LINES_FILE = "lines.jsonl"
 OUTCOME_FILE = "outcome.json"
+FIX_ITEM_FILE = "fix-item.json"
 
 
 def pick_path(pick: str, name: str | None = None) -> str:
@@ -481,6 +490,11 @@ def plan_append_state(pick: str, state: object, facts: PickFacts) -> tuple[Step,
 
 def plan_outcome(pick: str, outcome: object, facts: PickFacts) -> tuple[Step, ...] | Refusal:
     return _once(pick, OUTCOME_FILE, outcome, facts)
+
+
+def plan_fix_item(pick: str, item: object, facts: PickFacts) -> tuple[Step, ...] | Refusal:
+    """The fix item a pick's `fix` ending writes beside its outcome, written once."""
+    return _once(pick, FIX_ITEM_FILE, item, facts)
 
 
 def ruling_name(number: int) -> str:

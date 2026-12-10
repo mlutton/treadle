@@ -284,6 +284,7 @@ class AttemptFacts:
     treadle_commit: str
     shuttle_commit: str
     routing_sha256: str
+    check_origins: tuple[tuple[str, str], ...] = ()  # (item id, item sha256) per check of the item; empty: all the item's own
 
 
 @dataclass(frozen=True)
@@ -442,8 +443,10 @@ def _identity(phase: str, kind: str, entry: dict | None) -> tuple[str, str, str 
     return entry["name"], kind, entry["role"] if kind == ROLE else None
 
 
-def _check_entry(item: dict, attempt: AttemptFacts, name: str, run_id: str, exit_code: int | None, met: bool) -> dict:
-    return {"name": name, "from_item": item["id"], "from_item_sha256": attempt.item_sha256, "request_id": run_id, "exit_code": exit_code, "met": met}
+def _check_entry(item: dict, attempt: AttemptFacts, number: int, name: str, run_id: str, exit_code: int | None, met: bool) -> dict:
+    """`number` is the check's place among the item's checks."""
+    from_item, digest = attempt.check_origins[number] if attempt.check_origins else (item["id"], attempt.item_sha256)
+    return {"name": name, "from_item": from_item, "from_item_sha256": digest, "request_id": run_id, "exit_code": exit_code, "met": met}
 
 
 def _refuse_checks(item: dict, progress: Progress, runs: tuple[RunFacts, ...], last_phase: str) -> OutcomeRefusal | None:
@@ -624,7 +627,14 @@ def _bounded(document: dict) -> dict:
 
 
 def assemble_outcome(
-    item: dict, attempt: AttemptFacts, progress: Progress, end: End, runs: tuple[RunFacts, ...], started: str, ended: str
+    item: dict,
+    attempt: AttemptFacts,
+    progress: Progress,
+    end: End,
+    runs: tuple[RunFacts, ...],
+    started: str,
+    ended: str,
+    linked_item: dict | None = None,
 ) -> dict | OutcomeRefusal:
     """The outcome document (a dict of the shape `outcome/1`) of a pick that ended, or the `OutcomeRefusal` that says why the
     facts do not fit. A value, built from its arguments alone: no file, clock or process.
@@ -641,7 +651,8 @@ def assemble_outcome(
     ending, `stopped_at`, `ejected_because`, the attempt and the checks are never changed, and the kept files hold the full text.
 
     A check that ends the pick early is not in `progress.checks`; it is taken from the last run, with `met` false and the exit
-    code observed, or None. `linked_item` is None on every ending here. A path in `observed` is `<run id>/records/<name>`,
+    code observed, or None. `linked_item` is the caller's (`pick_fix.link_for`) and is in the document before `_bounded`
+    runs, so a document filled to the ledger's limit counts it. A path in `observed` is `<run id>/records/<name>`,
     found by the kept file's name in the verified files, never taken from the absolute paths of the result."""
     refusal = _refuse_runs(item, progress, runs)
     if refusal is not None:
@@ -655,7 +666,8 @@ def assemble_outcome(
     if refusal is not None:
         return refusal
     offset = len(item["starting_facts"]) + len(item["steps"])
-    entries, checks = [], [_check_entry(item, attempt, check.name, check.request_id, check.exit_code, check.met) for check in progress.checks]
+    entries = []
+    checks = [_check_entry(item, attempt, number, check.name, check.request_id, check.exit_code, check.met) for number, check in enumerate(progress.checks)]
     for index, facts in enumerate(runs):
         phase, kind, entry = _call_at(item, index)
         name, by, role = _identity(phase, kind, entry)
@@ -667,7 +679,7 @@ def assemble_outcome(
             reached = index - offset < len(progress.checks)  # a check not reached is the one that ended the pick: not met
             reading = {"expected": EXPECTED_CHECK, "met": reached and progress.checks[index - offset].met}
             if not reached:
-                checks.append(_check_entry(item, attempt, name, facts.run_id, result.exit_code if result is not None else None, False))
+                checks.append(_check_entry(item, attempt, index - offset, name, facts.run_id, result.exit_code if result is not None else None, False))
         previous = runs[index - 1].verdict.result.commit_after if index > 0 else None
         entries.append(
             {
@@ -700,6 +712,6 @@ def assemble_outcome(
         "runs": entries,
         "checks": checks,
         "judge": _judge_block(end, last, last_phase),
-        "linked_item": None,
+        "linked_item": linked_item,
     }
     return _bounded(document)

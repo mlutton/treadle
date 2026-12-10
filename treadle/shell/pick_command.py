@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from treadle.core import ledger as ledger_core
-from treadle.core import pick, pick_builder, pick_checkpoint, pick_ids, pick_judge, shuttle
+from treadle.core import pick, pick_builder, pick_checkpoint, pick_fix, pick_ids, pick_judge, shuttle
 from treadle.core import pick_command as admission
 from treadle.core import pick_inventory as inventory
 from treadle.core import pick_loop as core
@@ -157,16 +157,16 @@ def run_call(
             folder.make(shuttle.DOCUMENTS)
             with folder.descend(shuttle.RECORDS, make=False) as records, folder.descend(shuttle.DOCUMENTS, make=False) as documents:
                 place, opening = pick_places.prepare_place(
-                    book, pick_id, run.run_id, state, values.item.source.repository, values.document["place"],
+                    book, pick_id, run.run_id, state, values.item.source.repository, values.run_document["place"],
                     values.item_root, previous, remote=values.local_source,
                 )  # fmt: skip
-                entry = pick.entry_at(values.document, run.progress.position)
+                entry = pick.entry_at(values.run_document, run.progress.position)
                 if run.kind == pick.ROLE:
                     role = entry["role"]
                     references = values.cabinet.references[role]
                     route = or_fail(routing.route_role(values.cabinet.routing, role, references))
                     plan = or_fail(core.plan_for(values.plans, route.entry.script))
-                    instruction = pick_builder.builder_instruction(values.document)
+                    instruction = pick_builder.builder_instruction(values.run_document)
                     call = pick_builder.builder_call(
                         instruction, references, routing.executor_for(route.entry, sys.executable, plan.script_path), plan.visible,
                         str(place), records.path, f"{documents.path}/{names.statement}", run.run_id, values.item.thread, values.item.round,
@@ -177,7 +177,7 @@ def run_call(
                     references = values.cabinet.references[routing.JUDGE_ROLE]
                     route = or_fail(routing.route_role(values.cabinet.routing, routing.JUDGE_ROLE, references))
                     plan = or_fail(core.plan_for(values.plans, route.entry.script))
-                    instruction = pick_judge.judge_instruction(values.document, core.judge_checks(run.progress.checks, tails))
+                    instruction = pick_judge.judge_instruction(values.run_document, core.judge_checks(run.progress.checks, tails))
                     call = pick_judge.judge_call(
                         route, instruction, references, routing.executor_for(route.entry, sys.executable, plan.script_path), plan.visible,
                         str(place), records.path, f"{documents.path}/{names.statement}", run.run_id, values.item.thread, values.item.round,
@@ -206,7 +206,7 @@ def run_call(
                 output_state = verdict.result.standard_output_state if verdict.result is not None else None
                 equal = inventory.compare_stdout(inventory.expected_stdout_bytes(expected), output_state, verdict.stdout)
     refusal = core.run_refusal(recheck, closing_refusal, kept)
-    action = or_fail(pick.next_action(values.document, run.progress, pick.Event(run.phase, run.progress.position, refusal, verdict, equal)))
+    action = or_fail(pick.next_action(values.run_document, run.progress, pick.Event(run.phase, run.progress.position, refusal, verdict, equal)))
     returned = core.returned(verdict)
     or_fail(core.unreturned_continues(action, returned))
     line = pick_checkpoint.settled_line(
@@ -218,7 +218,7 @@ def run_call(
     if left is not None:
         to_stderr(core.left_line(*left))
     facts = pick.RunFacts(
-        run.run_id, sent, core.place_from(previous, values.document["place"]), opening, verdict, refusal, equal
+        run.run_id, sent, core.place_from(previous, values.run_document["place"]), opening, verdict, refusal, equal
     )
     output_tail = verdict.result.output_tail if verdict is not None and verdict.result is not None else None
     return Made(action, facts, closing, output_tail)
@@ -232,7 +232,7 @@ def run_started_pick(admitted: pick_admission.Admitted, session: PickSession) ->
         to_stderr(text)
     for text in core.left_lines(pick_recovery.recover_abandoned_places(book, admitted.state, session.abandoned)):
         to_stderr(text)
-    action = or_fail(pick.next_action(values.document, pick.Progress(pick_id), None))
+    action = or_fail(pick.next_action(values.run_document, pick.Progress(pick_id), None))
     runs: list[pick.RunFacts] = []
     tails: dict[str, str] = {}
     previous = None
@@ -244,12 +244,23 @@ def run_started_pick(admitted: pick_admission.Admitted, session: PickSession) ->
         tails[run.run_id] = made.output_tail
     started = book.lines(pick_id)[0]["started_at"]
     ended = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    attempt = pick.AttemptFacts(values.item_sha256, values.own_commit, values.shuttle_commit, values.cabinet.routing.sha256)
-    outcome = or_fail(pick.assemble_outcome(values.document, attempt, run.progress, action, tuple(runs), started, ended))
+    attempt = pick.AttemptFacts(
+        values.item_sha256, values.own_commit, values.shuttle_commit, values.cabinet.routing.sha256, values.check_origins
+    )
+    linked = pick_fix.link_for(values.document, action.ending)
+    outcome = or_fail(pick.assemble_outcome(values.run_document, attempt, run.progress, action, tuple(runs), started, ended, linked))
+    fix_item, no_fix_item = None, None
+    if linked is not None:  # `previous` is the closing commit of the last run, the judge's
+        item_shape = schema.load_schema(admission.ITEM_VERSION)
+        outcome, fix_item, no_fix_item = pick_fix.make_fix_item(values.document, outcome, pick_id, previous, tails, item_shape)
     problems = schema_core.judge(outcome, schema.load_schema(pick.OUTCOME_SCHEMA))
     if problems:
         raise LoopFailed("outcome_not_in_shape", f"no outcome was committed: it does not fit {pick.OUTCOME_SCHEMA}: {problems[0]}")
-    finish_pick(session, outcome, action.ending)
+    finish_pick(session, outcome, action.ending, fix_item)
+    if fix_item is not None:
+        to_stderr(core.fix_item_line(pick_id))
+    if no_fix_item is not None:
+        to_stderr(core.no_fix_item_line(no_fix_item))
     return action, core.outcome_path(pick_id)
 
 

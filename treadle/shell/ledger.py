@@ -13,6 +13,7 @@ Layout, one folder per pick:
     picks/<pick id>/item.json        the item as released, written once
     picks/<pick id>/lines.jsonl      append-only state lines; the last is current
     picks/<pick id>/outcome.json     the outcome, written once
+    picks/<pick id>/fix-item.json    the item a `fix` ending wrote, written once
     picks/<pick id>/ruling-<n>.json  one per ruling, each written once
 
 Every write is one git commit, made here while the ledger lock is taken (an
@@ -210,6 +211,34 @@ class Ledger:
             raise SettingsRefused(core.one_line(f"the ledger folder cannot be opened: {error}")) from error
 
     @classmethod
+    def open_existing(
+        cls,
+        settings: Settings,
+        worked_on: Iterable[Path] = (),
+        checkout: Path | None = None,
+        git_ceiling: Path | None = None,
+    ) -> "Ledger":
+        """Check the settings and open a ledger that is there already. Nothing is made or written.
+
+        git is asked only where the folder has its own .git, so it never finds a repository above it.
+        """
+        path, _state = check_locations(settings, worked_on, checkout, git_ceiling)
+        ledger = cls(path)
+        try:
+            marker = ledger.committed_marker()
+        except (OSError, state_folder.StateFolderError) as error:
+            raise SettingsRefused(core.one_line(f"the ledger folder cannot be opened: {error}")) from error
+        _ok(core.check_existing(marker, settings.ledger))
+        return ledger
+
+    def committed_marker(self) -> str | None:
+        """The marker file's text at the last commit, or None where the folder has no repository of its own, no
+        commit or no marker. A read: nothing is made."""
+        if state_folder.kind_of(self.path / ".git") != "folder" or not self._succeeds("rev-parse", "--verify", "--quiet", "HEAD"):
+            return None
+        return self._show(core.MARKER_FILE)
+
+    @classmethod
     def _open_at(cls, path: Path, settings: Settings) -> "Ledger":
         ledger = cls(path)
         path.mkdir(exist_ok=True)
@@ -320,6 +349,14 @@ class Ledger:
 
     def outcome(self, pick: str) -> dict | None:
         return self._document(pick, core.OUTCOME_FILE)
+
+    def outcome_text(self, pick: str) -> str | None:
+        """The committed outcome file as text, for its hash."""
+        check_form("pick", pick)
+        return self._show(core.pick_path(pick, core.OUTCOME_FILE))
+
+    def fix_item(self, pick: str) -> dict | None:
+        return self._document(pick, core.FIX_ITEM_FILE)
 
     def rulings(self, pick: str) -> list[dict]:
         check_form("pick", pick)
@@ -438,6 +475,10 @@ class Write:
     def write_outcome(self, pick: str, outcome: dict) -> None:
         """Write the pick's outcome. It can be written once."""
         self._carry_out(_ok(core.plan_outcome(pick, outcome, self._facts(pick))))
+
+    def write_fix_item(self, pick: str, item: dict) -> None:
+        """Write the fix item the pick's `fix` ending names. It can be written once."""
+        self._carry_out(_ok(core.plan_fix_item(pick, item, self._facts(pick))))
 
     def write_ruling(self, pick: str, ruling: dict) -> int:
         """Write the pick's next ruling file and return its number."""

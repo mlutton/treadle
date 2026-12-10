@@ -207,10 +207,10 @@ class Endings(Base):
         self.assertEqual(outcome["stopped_at"], None)
         self.assertEqual(self.places(), [])
 
-    def test_pick_loop_a_fix_verdict_ends_fix_with_no_linked_item(self):
+    def test_pick_loop_a_fix_verdict_ends_fix_with_a_linked_item(self):
         self.make(four(judge=judged("fix", ["not yet"])))
         outcome = self.assertEnded(self.run_main(), "fix", 4)
-        self.assertIsNone(outcome["linked_item"])
+        self.assertEqual(outcome["linked_item"], {"id": "greet-f2", "link": "fix"})
         self.assertEqual(outcome["judge"]["reasons"], ["not yet"])
 
     def test_pick_loop_a_reshape_verdict_ends_reshape(self):

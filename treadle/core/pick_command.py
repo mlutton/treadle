@@ -16,7 +16,9 @@ command's boundary, which reports it (`LOCAL_EXIT`).
 Where two rows could both apply, the first of this order wins, which is the order of `check_admission`:
 
 1. wrong argument list (exit 2)
-2. the item: unreadable, a version that is not the latest, or refused by `pick_ids.check_item`
+2. the item: unreadable, a version that is not the latest, or refused by `pick_ids.check_item`. A fix item is then
+   held to the ledger before the rows below: the two settings and their location, a ledger that is there already,
+   and `pick_fix`'s rules (`pick_admission._from_parent`)
 3. a ledger or state setting that is missing
 4. a ledger or state folder that is in a refused place
 5. the cabinet
@@ -116,6 +118,8 @@ class Judged:
     admitted: pick_ids.Admitted
     roles: tuple[str, ...]
     sha256: str  # of the item file's exact bytes
+    run_document: Mapping[str, Any] | None = None  # a fix item with its inherited checks; None: the document as read
+    check_origins: tuple[tuple[str, str], ...] = ()  # (item id, item sha256) per check of `run_document`
 
 
 def judge_item(read: ItemRead | Refusal) -> Judged | Refusal:
@@ -132,6 +136,15 @@ def judge_item(read: ItemRead | Refusal) -> Judged | Refusal:
         return as_refusal(admitted)
     roles = tuple(sorted({step["role"] for step in document["steps"] if step.get("role") is not None}))
     return Judged(document, admitted, roles, sha256(read.data).hexdigest())
+
+
+def on_chain(judged: Judged, repository: str, run_document: Mapping[str, Any], origins: tuple[tuple[str, str], ...]) -> Judged | Refusal:
+    """A fix item with what the ledger gave it: its repository, so its source, and the checks it runs."""
+    source = place.source_of(judged.document["place"], repository)
+    if not isinstance(source, place.Source):
+        return as_refusal(source)
+    admitted = pick_ids.Admitted(judged.admitted.item_id, judged.admitted.line_of_work, judged.admitted.thread, judged.admitted.round, source)
+    return Judged(judged.document, admitted, judged.roles, judged.sha256, run_document, origins)
 
 
 # What the shell found at a checkout
@@ -303,11 +316,17 @@ def _join(root: str, relative: str) -> str:
     return f"{root.rstrip('/')}/{relative}"
 
 
+FIXTURE_FORM = "fixture:"
+
+
 def worked_on_candidates(source: place.Source, repositories: Repositories, item_root: str) -> tuple[str, ...]:
     """The local folder the pick works on, as text, for the shell to resolve: a fixture's folder below the
-    item root, or the mapping's checkout for the item's repository. Nothing for a repository fetched by URL."""
+    item root (for a fix item too, whose repository names the fixture), or the mapping's checkout for the item's
+    repository. Nothing for a repository fetched by URL."""
     if source.fixture is not None:
         return (_join(item_root, source.fixture),)
+    if source.repository.startswith(FIXTURE_FORM):
+        return (_join(item_root, source.repository[len(FIXTURE_FORM) :]),)
     return tuple(path for name, path in repositories.entries if name == source.repository)
 
 
@@ -419,6 +438,8 @@ class Admission:
     repositories: Repositories
     local_source: str | None
     worked_on: tuple[str, ...]  # real paths
+    run_document: Mapping[str, Any]  # what the pick runs: `document`, with a fix item's inherited checks
+    check_origins: tuple[tuple[str, str], ...]  # empty for a first item
 
 
 def _reached(value: object, what: str) -> Any:
@@ -487,6 +508,8 @@ def check_admission(
         repositories=repositories,
         local_source=local_clone_source(judged.admitted.source, repositories),
         worked_on=tuple(worked_on),
+        run_document=judged.document if judged.run_document is None else judged.run_document,
+        check_origins=judged.check_origins,
     )
 
 

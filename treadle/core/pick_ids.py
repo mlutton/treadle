@@ -50,7 +50,7 @@ class Admitted:
     line_of_work: str  # the item's request: a fix chain shares it
     thread: str  # sent to Shuttle: the request
     round: int  # sent to Shuttle: the sequence
-    source: place.Source
+    source: place.Source | None  # None for a fix item: its repository is on the parent pick's line in the ledger
 
 
 def _refuse(kind: str, code: str, message: str) -> Refusal:
@@ -78,10 +78,14 @@ def _asks_for_support(item: Mapping[str, Any]) -> bool:
 
 
 def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refusal:
-    """Admit the item as the first of a pick, or refuse it (exit 3). The first failing row of the table wins.
+    """Admit the item by itself, as a first item or a fix item, or refuse it (exit 3). The first failing row wins.
 
-    The rows, in order: the item fails item/1; its id starts with a dash; it names a parent; its place is an
-    earlier outcome; it names inherited checks; it names earlier observations; a step names the role `judge`,
+    A fix item has a parent of link `fix` and an earlier outcome as its place; it may inherit checks and carry
+    earlier observations, and what it must match in the ledger is `pick_fix`'s to say. Its `source` is None.
+
+    The rows, in order: the item fails item/1; its id starts with a dash; it names a parent of another link; it is
+    a fix item with no earlier outcome as its place; another item's place is an earlier outcome; a first item names
+    inherited checks, or earlier observations; a step names the role `judge`,
     which only the pick's last call plays; a command asks for `{support}` and the place names no support folder;
     a planned run id cannot fit. A place of another shape that `place.source_of`
     refuses is refused with its own code.
@@ -92,13 +96,18 @@ def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refus
     item_id = item["id"]
     if item_id.startswith("-"):
         return _admission("item_id_leading_dash", f"an item id may not start with a dash: {item_id!r}")
-    if item.get("parent") is not None:
-        return _admission("parent_given", "a first item has no parent")
-    if (item["place"] or {}).get("outcome") is not None:
+    parent = item.get("parent")
+    fix = parent is not None and parent["link"] == "fix"
+    if parent is not None and not fix:
+        return _admission("parent_given", f"a pick starts from a first item or a fix item, not one linked by {parent['link']!r}")
+    outcome = (item["place"] or {}).get("outcome")
+    if fix and outcome is None:
+        return _admission("fix_without_outcome", "a fix item's place is an earlier outcome")
+    if not fix and outcome is not None:
         return _admission("outcome_given", "a first item's place is not an earlier outcome")
-    if _has_items(item.get("inherits_checks_from")):
+    if not fix and _has_items(item.get("inherits_checks_from")):
         return _admission("inherited_checks_given", "a first item inherits no checks")
-    if _has_items(item.get("earlier_observed")):
+    if not fix and _has_items(item.get("earlier_observed")):
         return _admission("earlier_observations_given", "a first item has no earlier observations")
     if any(step.get("role") == JUDGE_ROLE for step in item["steps"]):
         return _admission("judge_role_named", f"a step may not name the role {JUDGE_ROLE}: the judge is the pick's own last call")
@@ -108,9 +117,11 @@ def check_item(item: object, item_schema: Mapping[str, Any]) -> Admitted | Refus
     planned_run = planned_pick if isinstance(planned_pick, Refusal) else make_run_id(planned_pick, FIRST_ORDINAL)
     if isinstance(planned_run, Refusal):
         return _admission("run_id_does_not_fit", f"the planned run id cannot fit: {planned_run.message}")
-    source = place.source_of(item["place"])
-    if not isinstance(source, place.Source):
-        return _admission(source.code, source.message)
+    source = None
+    if not fix:
+        source = place.source_of(item["place"])
+        if not isinstance(source, place.Source):
+            return _admission(source.code, source.message)
     return Admitted(item_id, item["request"], item["request"], item["sequence"], source)
 
 
