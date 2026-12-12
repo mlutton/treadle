@@ -149,7 +149,7 @@
         {
           "name": "record_version_accepted",
           "kind": "const",
-          "value": 14,
+          "value": 17,
           "about": "The only record version read."
         },
         {

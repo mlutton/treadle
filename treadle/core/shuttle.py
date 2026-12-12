@@ -33,8 +33,8 @@ from dataclasses import dataclass, field
 
 from treadle.core import ledger, state_folder
 
-ACCEPTED_RECORD_VERSION = 14
-ACCEPTED_INPUT_VERSION = 2
+ACCEPTED_RECORD_VERSION = 17
+ACCEPTED_INPUT_VERSION = 4
 # The key of an outcome document that names the record version this module reads (its value is
 # ACCEPTED_RECORD_VERSION); the other modules write it by this name.
 OUTCOME_ACCEPTED_VERSION_KEY = "record_version_accepted"

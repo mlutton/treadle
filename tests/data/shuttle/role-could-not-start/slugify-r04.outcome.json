@@ -1,16 +1,17 @@
 {
   "header": {
-    "record_id": "b984bd5317884150a1e57a5ece3bf38f",
+    "record_id": "0e6249f723684416a85f513a234af2e9",
     "record_type": "outcome",
-    "time": "2026-12-10T21:01:21.750+00:00",
+    "time": "2026-12-12T20:39:23.373+00:00",
     "request_id": "slugify-r04",
     "thread": "slugify",
     "round": 1,
     "parent_session": "none",
     "asked_by": "none",
+    "ticket": "none",
     "kind": "statement_in_closing_call",
     "executor_name": "command",
-    "record_version": 14
+    "record_version": 17
   },
   "receipt": {
     "ending": {
@@ -32,9 +33,13 @@
       },
       "receipt_id": {
         "state": "value",
-        "value": "0423a8a0985c4a518914012d801f06c1"
+        "value": "b915eda5aeb04950a8fa5695a45cea98"
       },
       "everything_stopped": {
+        "state": "none",
+        "value": null
+      },
+      "retry_after_seconds": {
         "state": "none",
         "value": null
       }
@@ -46,13 +51,17 @@
       },
       "execution_commit": {
         "state": "value",
-        "value": "9228ed799a65e9e540868d9be2cffaf796ad5d7b"
+        "value": "7e30801f96611b76cc9d9b7a67b36a61389818e7"
       },
       "program_found_at": {
         "state": "none",
         "value": null
       },
       "program_resolves_to": {
+        "state": "none",
+        "value": null
+      },
+      "program_identity": {
         "state": "none",
         "value": null
       },
@@ -94,7 +103,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "bd3c0086e1b410d484bcdf6e2d890800efb0ec78821a13295f44c3e4f695d2f6"
+        "value": "e8e5a29fd77da4b3401080bf4b8fca554d651cd1b3570f09b198630e741f7c22"
       },
       "reference_hashes": {
         "state": "value",
@@ -355,6 +364,10 @@
         "value": null
       },
       "quota_level": {
+        "state": "none",
+        "value": null
+      },
+      "quota_window_minutes": {
         "state": "none",
         "value": null
       },

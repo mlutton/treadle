@@ -173,7 +173,7 @@ class RefusedRecords(Refused):
             self.refused(core.UNKNOWN_VERSION, data)
 
     def test_unknown_versions(self):
-        for version in (0, 1, 11, 12, 13, 15, "14", 14.0, True, None, [14]):
+        for version in (0, 1, 11, 12, 13, 14, 15, 16, 18, "17", 17.0, True, None, [17]):
             self.refused(core.UNKNOWN_VERSION, *edited("plain-exit-0", lambda d, v=version: d["header"].update(record_version=v)))
 
     def test_version_is_refused_before_any_other_field_is_read(self):
@@ -192,7 +192,7 @@ class RefusedRecords(Refused):
             self.refused(core.MALFORMED, *edited("plain-exit-0", lambda d, r=receipt: d.update(receipt=r)))
 
     def test_the_accepted_version_without_the_parts_the_module_reads(self):
-        header = {"record_version": 14}
+        header = {"record_version": 17}
         for data in ({"header": header}, {"header": header, "receipt": {}}, {"header": header, "receipt": {"ending": {}, "execution": {}, "executor": {}}}):
             self.refused(core.MALFORMED, data)
 
@@ -373,9 +373,9 @@ def request_copy(document, header=None, raw: bool = False, **change) -> bytes:
 
 class Requests(unittest.TestCase):
     def test_the_accepted_versions_are_stated(self):
-        self.assertEqual(core.ACCEPTED_RECORD_VERSION, 14)
-        self.assertEqual(core.ACCEPTED_INPUT_VERSION, 2)
-        self.assertEqual(core.build_document(a_call())["format_version"], 2)
+        self.assertEqual(core.ACCEPTED_RECORD_VERSION, 17)
+        self.assertEqual(core.ACCEPTED_INPUT_VERSION, 4)
+        self.assertEqual(core.build_document(a_call())["format_version"], 4)
 
     def test_the_three_kinds(self):
         asks = dict(instruction="do", statement_path="/s.json", statement_shape=VERDICT)
@@ -638,11 +638,11 @@ class PickGuardDecisions(unittest.TestCase):
             self.assertEqual(core.check_request_record(request_copy({}, header=header), call).kind, core.REQUEST_RECORD_DIFFERS, missing)
 
     def test_pick_call_record_the_request_records_header_version_must_be_the_accepted_int(self):
-        for version in (12, 13, 15, "14", True, 14.0, None):
+        for version in (12, 13, 14, 15, 16, 18, "17", True, 17.0, None):
             refused = core.check_request_record(request_copy({}, record_version=version), a_call())
             self.assertIsNotNone(refused, version)
             self.assertEqual(refused.kind, core.REQUEST_RECORD_DIFFERS, version)
-        self.assertIsNone(core.check_request_record(request_copy({}, record_version=14), a_call()))
+        self.assertIsNone(core.check_request_record(request_copy({}, record_version=17), a_call()))
 
     def test_pick_call_record_the_request_records_type_must_be_request(self):
         for record_type in ("outcome", "", None, 3):
@@ -667,7 +667,7 @@ class PickGuardDecisions(unittest.TestCase):
         accepted = request_copy(named)
         differing = (request_copy({"statement_location": "/x"}), request_copy({}, round=2), b"[",
                      request_copy(named, round=2), request_copy(named, request_id="other-r01"), request_copy(named, record_version=12),
-                     request_copy(named, record_version=13))
+                     request_copy(named, record_version=13), request_copy(named, record_version=14))
         self.assertTrue(core.request_record_verified(accepted, call))
         for data in (accepted, *differing):
             self.assertEqual(core.request_record_verified(data, call), core.check_request_record(data, call) is None)
