@@ -157,7 +157,7 @@ class Requests(unittest.TestCase):
     def test_pick_codex_a_command_document_is_as_before(self):
         """Pins behaviour that was already there: every key of a command document, and no other."""
         expected = {
-            "format_version": 2, "request_id": "p-r1", "records_location": "/r", "thread": "t", "round": 1, "kind": "plain",
+            "format_version": 4, "request_id": "p-r1", "records_location": "/r", "thread": "t", "round": 1, "kind": "plain",
             "time_limit_seconds": 30, "place": "/p",
             "executor": {"name": "command", "settings": {"command": "/usr/bin/tool", "arguments": ["one"]}},
             "changes_to_place": "not",

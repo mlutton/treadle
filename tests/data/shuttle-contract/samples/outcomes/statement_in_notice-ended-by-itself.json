@@ -8,9 +8,10 @@
     "round": 1,
     "parent_session": "none",
     "asked_by": "none",
+    "ticket": "none",
     "kind": "statement_in_notice",
     "executor_name": "command",
-    "record_version": 14
+    "record_version": 17
   },
   "receipt": {
     "ending": {
@@ -37,6 +38,10 @@
       "everything_stopped": {
         "state": "value",
         "value": true
+      },
+      "retry_after_seconds": {
+        "state": "none",
+        "value": null
       }
     },
     "execution": {
@@ -55,6 +60,10 @@
       "program_resolves_to": {
         "state": "value",
         "value": "/usr/bin/tool"
+      },
+      "program_identity": {
+        "state": "value",
+        "value": "sim:/usr/bin/tool:0:"
       },
       "host": {
         "state": "value",
@@ -94,7 +103,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "00063ce43ef0f1337eb73d3676a95e0bbf8f02aacd84455efb7381afdf36318e"
+        "value": "5a5788d9e03e5ee5ba0766170e5b88a33efa8bf4517987c9e884fea4f1d60d05"
       },
       "reference_hashes": {
         "state": "none",
@@ -375,6 +384,10 @@
         "value": null
       },
       "quota_level": {
+        "state": "none",
+        "value": null
+      },
+      "quota_window_minutes": {
         "state": "none",
         "value": null
       },

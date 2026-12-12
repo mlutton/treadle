@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle outcome record: <request id>.outcome.json",
-  "x-contract-version": 14,
+  "x-contract-version": 17,
   "description": "The record Shuttle writes when a run ends or is refused. Every receipt field is a pair of a state and a value: `value` holds the value; `none` (looked, found nothing), `cannot tell` (could not look) and `not built` (its step is not built yet) hold null. A field lists the states it can be in.",
   "type": "object",
   "properties": {
@@ -34,6 +34,9 @@
         "asked_by": {
           "type": "string"
         },
+        "ticket": {
+          "type": "string"
+        },
         "kind": {
           "type": "string"
         },
@@ -41,7 +44,7 @@
           "type": "string"
         },
         "record_version": {
-          "const": 14
+          "const": 17
         }
       },
       "required": [
@@ -53,6 +56,7 @@
         "round",
         "parent_session",
         "asked_by",
+        "ticket",
         "kind",
         "executor_name",
         "record_version"
@@ -82,6 +86,9 @@
             },
             "everything_stopped": {
               "$ref": "#/$defs/boolean-any-state"
+            },
+            "retry_after_seconds": {
+              "$ref": "#/$defs/integer-observed"
             }
           },
           "required": [
@@ -90,7 +97,8 @@
             "failed_step",
             "reason_text",
             "receipt_id",
-            "everything_stopped"
+            "everything_stopped",
+            "retry_after_seconds"
           ],
           "additionalProperties": false
         },
@@ -107,6 +115,9 @@
               "$ref": "#/$defs/text-observed"
             },
             "program_resolves_to": {
+              "$ref": "#/$defs/text-observed"
+            },
+            "program_identity": {
               "$ref": "#/$defs/text-observed"
             },
             "host": {
@@ -301,6 +312,7 @@
             "execution_commit",
             "program_found_at",
             "program_resolves_to",
+            "program_identity",
             "host",
             "started_at",
             "ended_at",
@@ -405,6 +417,9 @@
             "quota_level": {
               "$ref": "#/$defs/number-observed"
             },
+            "quota_window_minutes": {
+              "$ref": "#/$defs/integer-observed"
+            },
             "vendor_limit_reached": {
               "$ref": "#/$defs/boolean-observed"
             },
@@ -440,6 +455,7 @@
             "session_id",
             "refused_actions",
             "quota_level",
+            "quota_window_minutes",
             "vendor_limit_reached",
             "vendor_limit_reset",
             "tool_made_own_commits",
@@ -658,6 +674,12 @@
                 "tool_not_installed",
                 "program_not_visible",
                 "no_login",
+                "pool_full",
+                "quota_not_usable",
+                "quota_ahead_of_pace",
+                "quota_limit_reached",
+                "limits_not_usable",
+                "slots_not_usable",
                 "request_id_used",
                 "credential_like_value",
                 "gate_said_no",
@@ -674,6 +696,7 @@
                 "freeze_failed",
                 "launch_failed",
                 "program_not_started",
+                "program_not_confirmed",
                 "stopped",
                 "records_location_unusable",
                 "execution_error",
@@ -748,6 +771,7 @@
                 "gates",
                 "input_check",
                 "executor_driver_check",
+                "pool",
                 "id_claim",
                 "setup",
                 "opening_freeze",
@@ -897,6 +921,68 @@
             },
             "value": {
               "type": "boolean"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        }
+      ]
+    },
+    "integer-observed": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "value",
+            "none",
+            "cannot tell"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "state",
+        "value"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "none"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "cannot tell"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "value"
+            },
+            "value": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1382,68 +1468,6 @@
           "properties": {
             "state": {
               "const": "not built"
-            },
-            "value": {
-              "type": "null"
-            }
-          },
-          "required": [
-            "state",
-            "value"
-          ]
-        },
-        {
-          "properties": {
-            "state": {
-              "const": "value"
-            },
-            "value": {
-              "type": "integer"
-            }
-          },
-          "required": [
-            "state",
-            "value"
-          ]
-        }
-      ]
-    },
-    "integer-observed": {
-      "type": "object",
-      "properties": {
-        "state": {
-          "enum": [
-            "value",
-            "none",
-            "cannot tell"
-          ]
-        },
-        "value": {}
-      },
-      "required": [
-        "state",
-        "value"
-      ],
-      "additionalProperties": false,
-      "oneOf": [
-        {
-          "properties": {
-            "state": {
-              "const": "none"
-            },
-            "value": {
-              "type": "null"
-            }
-          },
-          "required": [
-            "state",
-            "value"
-          ]
-        },
-        {
-          "properties": {
-            "state": {
-              "const": "cannot tell"
             },
             "value": {
               "type": "null"
@@ -2271,6 +2295,12 @@
       "tool_not_installed",
       "program_not_visible",
       "no_login",
+      "pool_full",
+      "quota_not_usable",
+      "quota_ahead_of_pace",
+      "quota_limit_reached",
+      "limits_not_usable",
+      "slots_not_usable",
       "request_id_used",
       "credential_like_value",
       "gate_said_no",
@@ -2287,6 +2317,7 @@
       "freeze_failed",
       "launch_failed",
       "program_not_started",
+      "program_not_confirmed",
       "stopped",
       "records_location_unusable",
       "execution_error"
@@ -2305,6 +2336,7 @@
       "gates",
       "input_check",
       "executor_driver_check",
+      "pool",
       "id_claim",
       "setup",
       "opening_freeze",
@@ -2360,6 +2392,24 @@
     "no_login": [
       "executor_driver_check"
     ],
+    "pool_full": [
+      "pool"
+    ],
+    "quota_not_usable": [
+      "pool"
+    ],
+    "quota_ahead_of_pace": [
+      "pool"
+    ],
+    "quota_limit_reached": [
+      "pool"
+    ],
+    "limits_not_usable": [
+      "pool"
+    ],
+    "slots_not_usable": [
+      "pool"
+    ],
     "gate_said_no": [
       "gates"
     ],
@@ -2402,6 +2452,10 @@
     "program_not_started": [
       "launch"
     ],
+    "program_not_confirmed": [
+      "setup_call",
+      "launch"
+    ],
     "stop_not_confirmed": [
       "stop_not_confirmed"
     ],
@@ -2421,6 +2475,7 @@
       "gates",
       "input_check",
       "executor_driver_check",
+      "pool",
       "id_claim",
       "setup",
       "opening_freeze",

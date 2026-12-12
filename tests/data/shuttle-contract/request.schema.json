@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle request: the input document",
-  "x-contract-version": 2,
-  "description": "The document a caller gives `run` and `check`. The version is the document's own `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described, and that a shape stays within its limits (no two fields of an object with one name; at most 6 levels, 64 fields and items, 32768 bytes written out).",
+  "x-contract-version": 4,
+  "description": "The document a caller gives `run` and `check`. This is the shape of the current `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described, and that a shape stays within its limits (no two fields of an object with one name; at most 6 levels, 64 fields and items, 32768 bytes written out).",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 2
+      "const": 4
     },
     "request_id": {
       "type": "string",
@@ -37,6 +37,10 @@
     "asked_by": {
       "type": "string",
       "minLength": 1
+    },
+    "ticket": {
+      "type": "string",
+      "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./#:-]{1,128}$"
     },
     "time_limit_seconds": {
       "type": "number",
@@ -105,6 +109,42 @@
               },
               "required": [
                 "model"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "name",
+            "settings"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "pi"
+            },
+            "settings": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "models_file": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "provider",
+                "model",
+                "models_file"
               ],
               "additionalProperties": false
             }
