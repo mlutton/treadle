@@ -1,7 +1,7 @@
 """Tests of treadle.core.shuttle, by value: no temporary folder, no process, no clock.
 
 The records under tests/data/shuttle were left by Shuttle's command driver on a stand-in program
-(record version 14): a plain command that ends with exit code 0, a plain command that ends with
+(record version 17): a plain command that ends with exit code 0, a plain command that ends with
 exit code 3 and writes to both output streams, a role call that changed one file and kept a
 statement, a role call whose program was not found, and a judge call that kept a statement.
 tests/data/shuttle/make_records.py makes them again and says what it substitutes so no path or
@@ -638,7 +638,7 @@ class PickGuardDecisions(unittest.TestCase):
             self.assertEqual(core.check_request_record(request_copy({}, header=header), call).kind, core.REQUEST_RECORD_DIFFERS, missing)
 
     def test_pick_call_record_the_request_records_header_version_must_be_the_accepted_int(self):
-        for version in (12, 13, 14, 15, 16, 18, "17", True, 17.0, None):
+        for version in (0, 1, 11, 12, 13, 14, 15, 16, 18, "17", 17.0, True, None, [17]):
             refused = core.check_request_record(request_copy({}, record_version=version), a_call())
             self.assertIsNotNone(refused, version)
             self.assertEqual(refused.kind, core.REQUEST_RECORD_DIFFERS, version)
@@ -667,7 +667,8 @@ class PickGuardDecisions(unittest.TestCase):
         accepted = request_copy(named)
         differing = (request_copy({"statement_location": "/x"}), request_copy({}, round=2), b"[",
                      request_copy(named, round=2), request_copy(named, request_id="other-r01"), request_copy(named, record_version=12),
-                     request_copy(named, record_version=13), request_copy(named, record_version=14))
+                     request_copy(named, record_version=13), request_copy(named, record_version=14),
+                     request_copy(named, record_version=16), request_copy(named, record_version="17"))
         self.assertTrue(core.request_record_verified(accepted, call))
         for data in (accepted, *differing):
             self.assertEqual(core.request_record_verified(data, call), core.check_request_record(data, call) is None)

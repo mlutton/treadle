@@ -305,7 +305,7 @@ class OutcomeShape(unittest.TestCase):
     def test_record_version_accepted_takes_only_integer_17(self):
         path = ["attempt", "record_version_accepted"]
         self.assertEqual(outcome_problems(put(OUTCOME, path, 17)), [])
-        for bad in (12, 13, 14, 16, 17.0, True, 18, 0, "17", None):
+        for bad in (0, 1, 11, 12, 13, 14, 15, 16, 17.0, True, 18, "17", None, [17]):
             with self.subTest(value=bad):
                 self.assertEqual(len(outcome_problems(put(OUTCOME, path, bad))), 1)
         missing = copy.deepcopy(OUTCOME)

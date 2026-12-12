@@ -224,7 +224,9 @@ class Evidence(unittest.TestCase):
         self.assertIsNotNone(inv.request_record_kept("n", self.record(self.header()), self.REQUEST))
         for change in (
             {"record_type": "outcome"}, {"request_id": "other"}, {"kind": "statement_in_notice"}, {"thread": "t2"}, {"round": 2},
-            {"round": True}, {"record_version": 12}, {"record_version": 13}, {"record_version": 14}, {"record_version": 16}, {"record_version": "17"}, {"record_version": True},
+            {"round": True}, {"record_version": 0}, {"record_version": 1}, {"record_version": 11}, {"record_version": 12}, {"record_version": 13}, {"record_version": 14},
+            {"record_version": 15}, {"record_version": 16}, {"record_version": 18}, {"record_version": "17"}, {"record_version": 17.0}, {"record_version": True},
+            {"record_version": None}, {"record_version": [17]},
         ):
             self.assertIsNone(inv.request_record_kept("n", self.record(self.header(**change)), self.REQUEST), change)
         for found in (b"not json", core.Unreadable("absent"), json.dumps({"input": "{}"}).encode(), json.dumps({"header": 1, "input": "{}"}).encode()):
