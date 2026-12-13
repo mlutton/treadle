@@ -6,15 +6,7 @@ Treadle turns a written coding task into a reviewable outcome. Give it an **item
 
 The [slugify item](samples/slugify/item.json) asks a builder to turn `Hello World` into `hello-world`. It first requires the tests to fail against the starting code. After the work, it runs the tests again and checks that the stub was removed. If a judge says “pass” while a check failed, Treadle records the contradiction and ends the pick as `ejected`.
 
-```mermaid
-flowchart TD
-    A["Item: task, starting facts and checks"] --> B["Verify the starting facts"]
-    B -->|Met| C["Carry out the steps"]
-    B -->|Unmet| F["Record facts_not_met"]
-    C --> D["Run the item's checks"]
-    D --> E["Ask the judge to assess the evidence"]
-    E --> G["Record the outcome in the ledger"]
-```
+![Treadle verifies the starting facts. Unmet facts end the pick as facts_not_met. When the facts hold, Treadle carries out the steps, runs the checks, asks the judge to assess the evidence, and records the outcome.](docs/images/pick.svg)
 
 Each fact, step, check and judge call runs through [Shuttle](https://github.com/mlutton/shuttle), which records what happened in that one run. Treadle decides what runs next and keeps the history across runs. A fix can produce a linked follow-up item. Starting that item takes a new pick.
 

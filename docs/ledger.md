@@ -6,12 +6,7 @@
 
 A pick keeps its small, reviewable history in Git. The larger files from each run live separately. An inventory connects the two so a reader can verify which evidence an outcome refers to.
 
-```mermaid
-flowchart TD
-    A["One Shuttle call returns"] --> B["Check the receipt and kept files"]
-    B --> C["State folder: store the inventory of file paths and hashes"]
-    C --> D["Ledger: commit the checkpoint with inventory path and hash"]
-```
+![After a Shuttle call, Treadle checks the receipt and kept files. The state folder holds an inventory of their paths and hashes. The ledger checkpoint records the path and hash of that inventory.](images/checkpoint.svg)
 
 ## The ledger
 

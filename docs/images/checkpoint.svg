@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="352" height="317" viewBox="0 0 352 317" role="img" aria-labelledby="title">
+  <title id="title">How a checkpoint points to evidence</title>
+  <g text-anchor="middle" font-family="sans-serif">
+    <rect x="8" y="8" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
+    <text x="176" y="29" font-size="14" fill="#354f65">Shuttle</text>
+    <text x="176" y="52" font-size="18" font-weight="bold" fill="#162e41">Return the receipt</text>
+  </g>
+  <path d="M176 66 v17 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <rect x="8" y="89" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
+    <text x="176" y="110" font-size="14" fill="#354f65">Treadle</text>
+    <text x="176" y="133" font-size="18" font-weight="bold" fill="#162e41">Verify the receipt and files</text>
+  </g>
+  <path d="M176 147 v17 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <rect x="8" y="170" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
+    <text x="176" y="191" font-size="14" fill="#354f65">State folder</text>
+    <text x="176" y="214" font-size="18" font-weight="bold" fill="#162e41">Store file paths and hashes</text>
+  </g>
+  <path d="M176 228 v17 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <rect x="8" y="251" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
+    <text x="176" y="272" font-size="14" fill="#354f65">Ledger checkpoint</text>
+    <text x="176" y="295" font-size="18" font-weight="bold" fill="#162e41">Save inventory path and hash</text>
+  </g>
+</svg>
