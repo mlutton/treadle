@@ -1,6 +1,6 @@
 """Whole picks through a real Shuttle checkout's command driver, on stand-in scripts: no model and no vendor's tool.
 
-Opt-in: with `SHUTTLE_CHECKOUT` unset or empty both tests skip (README, "Rehearsal against Shuttle"). With it set,
+Opt-in: with `SHUTTLE_CHECKOUT` unset or empty both tests skip (docs/checks.md, "Rehearsal against Shuttle"). With it set,
 a host or checkout that cannot serve fails the test before any fixture is made. Each pick has its own ledger, state
 folder and cabinet in the test's temporary folder; Shuttle's run areas are its own and are left alone.
 

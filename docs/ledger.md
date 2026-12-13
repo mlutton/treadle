@@ -6,7 +6,7 @@
 
 A pick keeps its small, reviewable history in Git. The larger files from each run live separately. An inventory connects the two so a reader can verify which evidence an outcome refers to.
 
-![After a Shuttle call, Treadle checks the receipt and kept files. The state folder holds an inventory of their paths and hashes. The ledger checkpoint records the path and hash of that inventory.](images/checkpoint.svg)
+![After a Shuttle call, Treadle checks the record and kept files. The state folder holds an inventory of their paths and hashes. The ledger checkpoint records the path and hash of that inventory.](images/checkpoint.svg)
 
 ## The ledger
 

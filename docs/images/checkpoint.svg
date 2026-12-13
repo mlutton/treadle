@@ -1,26 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="352" height="317" viewBox="0 0 352 317" role="img" aria-labelledby="title">
-  <title id="title">How a checkpoint points to evidence</title>
-  <g text-anchor="middle" font-family="sans-serif">
-    <rect x="8" y="8" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
-    <text x="176" y="29" font-size="14" fill="#354f65">Shuttle</text>
-    <text x="176" y="52" font-size="18" font-weight="bold" fill="#162e41">Return the receipt</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 46 226 490" data-reader-fit="width-first" data-layout-contract="readable-v2" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="editorial" data-quality-profile="showcase" data-node-ui="" width="310" height="672" data-theme="light" data-archify-bake="static">
+  <title id="archify-diagram-title">From a run to its checkpoint</title>
+  <desc id="archify-diagram-description">Generated with Archify. Treadle verifies the Shuttle record and kept files, writes an inventory, and saves its path and hash in the ledger.</desc>
+  <style>
+    text { font-family: sans-serif; fill: #20323b }
+    .c-lane { fill: #f7f6f2; stroke: #a6a295 }
+    .c-mask { fill: white }
+    .c-frontend { fill: #edf7fa; stroke: #357081 }
+    .c-backend { fill: #eff7ee; stroke: #49744e }
+    .c-database { fill: #f6eff9; stroke: #745980 }
+    .a-default { fill: none; stroke: #576875 }
+    .m-default, .sigil-fill { fill: #576875 }
+    .semantic-sigil { fill: none; stroke: #53676a; stroke-width: 1.2 }
+    </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" class="m-default" />
+    </marker>
+    <marker id="arrowhead-emphasis" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" class="m-emphasis" />
+    </marker>
+    <marker id="arrowhead-security" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" class="m-security" />
+    </marker>
+    <marker id="arrowhead-dashed" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" class="m-dashed" />
+    </marker>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" class="c-grid" stroke-width="0.5" />
+    </pattern>
+  </defs>
+  <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-0" x="40" y="52" width="188" height="104" rx="10" class="c-lane" stroke-width="1" />
+  <text x="54" y="74" class="t-muted" font-size="12" font-weight="600">01 / Shuttle</text>
+  <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-1" x="40" y="176" width="188" height="104" rx="10" class="c-lane" stroke-width="1" />
+  <text x="54" y="198" class="t-muted" font-size="12" font-weight="600">02 / Treadle</text>
+  <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-2" x="40" y="300" width="188" height="104" rx="10" class="c-lane" stroke-width="1" />
+  <text x="54" y="322" class="t-muted" font-size="12" font-weight="600">03 / State folder</text>
+  <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-3" x="40" y="424" width="188" height="104" rx="10" class="c-lane" stroke-width="1" />
+  <text x="54" y="446" class="t-muted" font-size="12" font-weight="600">04 / Ledger</text>
+  <path data-edge-from="step-1" data-edge-to="step-2" data-edge-key="0" data-edge-id="next-2" data-edge-role="" data-composition-points="161.4,145;161.4,217" d="M 161.4 145 L 161.4 179 M 161.4 202 L 161.4 217" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" marker-end="url(#arrowhead)" transform="translate(-28.4 0)" />
+  <path data-edge-from="step-2" data-edge-to="step-3" data-edge-key="1" data-edge-id="next-3" data-edge-role="" data-composition-points="161.4,269;161.4,341" d="M 161.4 269 L 161.4 303 M 161.4 326 L 161.4 341" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.4" marker-end="url(#arrowhead)" transform="translate(-28.4 0)" />
+  <path data-edge-from="step-3" data-edge-to="step-4" data-edge-key="2" data-edge-id="next-4" data-edge-role="" data-composition-points="161.4,393;161.4,465" d="M 161.4 393 L 161.4 427 M 161.4 450 L 161.4 465" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead)" transform="translate(-28.4 0)" />
+  <g id="node-step-1" data-node-id="step-1" data-node-label="Return the record" data-node-kind="frontend" data-node-sublabel="One call for one run" data-node-context="Shuttle" transform="translate(-28.4 0)">
+    <title>Return the record · One call for one run · Shuttle</title>
+    <rect x="76.4" y="93" width="170" height="52" rx="8" class="c-mask" />
+    <rect x="76.4" y="93" width="170" height="52" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5" />
+    <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(82.4 99) scale(0.6875)">
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M2 6.5h12" />
+      <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill" />
+      <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill" />
+    </g>
+    <text data-node-label="" data-detail-anchor="" x="161.4" y="125" class="t-primary" font-size="13" font-weight="600" text-anchor="middle">Return the record</text>
+    <text data-detail="context" x="161.4" y="137.3" class="t-muted" font-size="10" text-anchor="middle">One call for one run</text>
   </g>
-  <path d="M176 66 v17 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
-  <g text-anchor="middle" font-family="sans-serif">
-    <rect x="8" y="89" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
-    <text x="176" y="110" font-size="14" fill="#354f65">Treadle</text>
-    <text x="176" y="133" font-size="18" font-weight="bold" fill="#162e41">Verify the receipt and files</text>
+  <g id="node-step-2" data-node-id="step-2" data-node-label="Verify the evidence" data-node-kind="backend" data-node-sublabel="Check record and kept files" data-node-context="Treadle" transform="translate(-28.4 0)">
+    <title>Verify the evidence · Check record and kept files · Treadle</title>
+    <rect x="76.4" y="217" width="170" height="52" rx="8" class="c-mask" />
+    <rect x="76.4" y="217" width="170" height="52" rx="8" class="c-backend" data-animate="node" style="--step:1" stroke-width="1.5" />
+    <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(82.4 223) scale(0.6875)">
+      <path d="M6 3 3 8l3 5M10 3l3 5-3 5" />
+    </g>
+    <text data-node-label="" data-detail-anchor="" x="161.4" y="249" class="t-primary" font-size="13" font-weight="600" text-anchor="middle">Verify the evidence</text>
+    <text data-detail="context" x="161.4" y="261.3" class="t-muted" font-size="10" text-anchor="middle">Check record and kept files</text>
   </g>
-  <path d="M176 147 v17 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
-  <g text-anchor="middle" font-family="sans-serif">
-    <rect x="8" y="170" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
-    <text x="176" y="191" font-size="14" fill="#354f65">State folder</text>
-    <text x="176" y="214" font-size="18" font-weight="bold" fill="#162e41">Store file paths and hashes</text>
+  <g id="node-step-3" data-node-id="step-3" data-node-label="Write the inventory" data-node-kind="database" data-node-sublabel="List verified paths and hashes" data-node-context="State folder" transform="translate(-28.4 0)">
+    <title>Write the inventory · List verified paths and hashes · State folder</title>
+    <rect x="76.4" y="341" width="170" height="52" rx="8" class="c-mask" />
+    <rect x="76.4" y="341" width="170" height="52" rx="8" class="c-database" data-animate="node" style="--step:2" stroke-width="1.5" />
+    <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(82.4 347) scale(0.6875)">
+      <ellipse cx="8" cy="4" rx="5" ry="2" />
+      <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
+    </g>
+    <text data-node-label="" data-detail-anchor="" x="161.4" y="373" class="t-primary" font-size="13" font-weight="600" text-anchor="middle">Write the inventory</text>
+    <text data-detail="context" x="161.4" y="385.3" class="t-muted" font-size="10" text-anchor="middle">List verified paths and hashes</text>
   </g>
-  <path d="M176 228 v17 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
-  <g text-anchor="middle" font-family="sans-serif">
-    <rect x="8" y="251" width="336" height="58" rx="8" fill="#edf4fa" stroke="#73899c"/>
-    <text x="176" y="272" font-size="14" fill="#354f65">Ledger checkpoint</text>
-    <text x="176" y="295" font-size="18" font-weight="bold" fill="#162e41">Save inventory path and hash</text>
+  <g id="node-step-4" data-node-id="step-4" data-node-label="Commit the checkpoint" data-node-kind="database" data-node-sublabel="Keep inventory path and hash" data-node-context="Ledger" transform="translate(-28.4 0)">
+    <title>Commit the checkpoint · Keep inventory path and hash · Ledger</title>
+    <rect x="76.4" y="465" width="170" height="52" rx="8" class="c-mask" />
+    <rect x="76.4" y="465" width="170" height="52" rx="8" class="c-database" data-animate="node" style="--step:3" stroke-width="1.5" />
+    <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(82.4 471) scale(0.6875)">
+      <ellipse cx="8" cy="4" rx="5" ry="2" />
+      <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
+    </g>
+    <text data-node-label="" data-detail-anchor="" x="161.4" y="497" class="t-primary" font-size="13" font-weight="600" text-anchor="middle">Commit the checkpoint</text>
+    <text data-detail="context" x="161.4" y="509.3" class="t-muted" font-size="10" text-anchor="middle">Keep inventory path and hash</text>
   </g>
 </svg>
