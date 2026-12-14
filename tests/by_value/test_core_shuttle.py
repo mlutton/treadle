@@ -697,5 +697,66 @@ class KeptNames(unittest.TestCase):
         self.assertEqual(core.OUTCOME_ACCEPTED_VERSION_KEY, "record_version_accepted")
 
 
+TOKEN_NAMES = ("tokens_in", "tokens_out", "tokens_cached")
+
+
+def with_counts(**counts):
+    """The role-done record with each named `executor_driver` pair replaced by the given pair (a dict) or removed (None)."""
+    def change(record):
+        group = record["receipt"]["executor_driver"]
+        for name, pair in counts.items():
+            if pair is None:
+                group.pop(name, None)
+            else:
+                group[name] = pair
+
+    return edited("role-done", change)
+
+
+def held(value):
+    return {"state": "value", "value": value}
+
+
+class TokenCounts(unittest.TestCase):
+    def test_a_record_with_no_counts_gives_none_for_each(self):
+        result = judge(*SETS["role-done"])
+        self.assertEqual([getattr(result, name) for name in TOKEN_NAMES], [None, None, None])
+
+    def test_counts_with_state_value_are_taken(self):
+        result = judge(*with_counts(tokens_in=held(120), tokens_out=held(30), tokens_cached=held(80)))
+        self.assertEqual((result.tokens_in, result.tokens_out, result.tokens_cached), (120, 30, 80))
+
+    def test_other_states_are_none(self):
+        for state in ("none", "cannot tell"):
+            with self.subTest(state=state):
+                result = judge(*with_counts(tokens_in={"state": state, "value": None}, tokens_out=held(30)))
+                self.assertEqual((result.tokens_in, result.tokens_out), (None, 30))
+
+    def test_the_ends_of_the_range_are_taken(self):
+        result = judge(*with_counts(tokens_in=held(0), tokens_out=held(core.MOST_TOKENS)))
+        self.assertEqual((result.tokens_in, result.tokens_out), (0, 2**53))
+
+    def test_a_value_treadle_will_not_take_is_none_for_that_count_only(self):
+        base = judge(*SETS["role-done"])
+        wrong = (True, False, "7", -1, 1.5, 5.0, 2**53 + 1, None)
+        for bad in wrong:
+            with self.subTest(value=bad):
+                result = judge(*with_counts(tokens_in=held(bad), tokens_out=held(30), tokens_cached=held(80)))
+                self.assertEqual((result.tokens_in, result.tokens_out, result.tokens_cached), (None, 30, 80))
+                self.assertEqual((result.ending, result.exit_code, result.commit_before, result.commit_after), (base.ending, base.exit_code, base.commit_before, base.commit_after))
+
+    def test_a_missing_pair_or_a_pair_without_state_is_none(self):
+        for label, pair in (("missing", None), ("no state", {"value": 7}), ("not an object", 7)):
+            with self.subTest(label=label):
+                result = judge(*with_counts(tokens_in=pair, tokens_out=held(30)))
+                self.assertEqual((result.tokens_in, result.tokens_out), (None, 30))
+
+    def test_a_missing_executor_driver_group_gives_none_and_no_refusal(self):
+        base = judge(*SETS["role-done"])
+        result = judge(*edited("role-done", lambda d: d["receipt"].pop("executor_driver")))
+        self.assertEqual([getattr(result, name) for name in TOKEN_NAMES], [None, None, None])
+        self.assertEqual((result.ending, result.exit_code), (base.ending, base.exit_code))
+
+
 if __name__ == "__main__":
     unittest.main()

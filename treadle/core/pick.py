@@ -414,6 +414,9 @@ def _observed(index: int, facts: RunFacts, previous_after: str | None) -> dict:
         "standard_output": _kept_file(facts, shuttle.kept_name(facts.run_id, "standard output")) if known else None,
         "standard_error": _kept_file(facts, shuttle.kept_name(facts.run_id, "standard error")) if known else None,
         "statement_state": seen.statement_state,
+        "tokens_in": seen.tokens_in,
+        "tokens_out": seen.tokens_out,
+        "tokens_cached": seen.tokens_cached,
     }
 
 

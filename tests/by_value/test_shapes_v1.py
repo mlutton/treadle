@@ -59,6 +59,7 @@ def run_entry(phase="check", by="command", **over):
             "continues_previous_run": True, "reference_hashes_match": None, "files_added": 0,
             "files_changed": 0, "files_deleted": 0, "record": {"path": "r.json", "sha256": H64},
             "statement_file": None, "standard_output": None, "standard_error": None, "statement_state": None,
+            "tokens_in": None, "tokens_out": None, "tokens_cached": None,
         },
         "claimed": None,
         "reading": {"expected": "exit code 0", "met": True},
@@ -360,6 +361,20 @@ class OutcomeShape(unittest.TestCase):
         self.assertTrue({"sent", "observed", "claimed", "reading"} <= {f["name"] for f in run})
         found = outcome_problems(put(full_outcome(), ["runs", 0, "claimed"], "text"))
         self.assertEqual(found, ["runs[0].claimed must be an object"])
+
+    def test_token_counts_are_whole_numbers_or_null_and_required(self):
+        for name in ("tokens_in", "tokens_out", "tokens_cached"):
+            path = ["runs", 1, "observed", name]
+            for good in (None, 0, 120):
+                with self.subTest(name=name, good=good):
+                    self.assertEqual(outcome_problems(put(full_outcome(), path, good)), [])
+            for bad in (-1, "7", 1.5, True):
+                with self.subTest(name=name, bad=bad):
+                    self.assertEqual(len(outcome_problems(put(full_outcome(), path, bad))), 1)
+            with self.subTest(name=name, bad="missing"):
+                document = full_outcome()
+                del document["runs"][1]["observed"][name]
+                self.assertEqual(len(outcome_problems(document)), 1)
 
     def test_commits_and_hashes_are_checked(self):
         for path in (["attempt", "treadle_commit"], ["attempt", "shuttle_commit"], ["checks", 0, "from_item_sha256"]):

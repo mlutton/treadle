@@ -65,6 +65,13 @@ unwritable because of it is still refused at the write. A kept statement of more
 than 1000000 bytes is refused as evidence, as for any run: the pick ends
 `record_refused`. No step may name the role `judge`.
 
+Each run's `observed` holds `tokens_in`, `tokens_out` and `tokens_cached` as Shuttle's
+receipt gives them for that run: whole numbers from 0 to 2**53, copied and never summed.
+`tokens_in` includes `tokens_cached` (input tokens include cached tokens). Each is `null`
+where the receipt has no value for it (a command run, a run with no record or a refused
+record) or a value Treadle does not take; a count of the wrong kind never changes how the
+pick ends.
+
 **A cabinet that routes a role to `codex` makes `pick` start a paid model.** The
 command takes no argument for this: the item names a role, and that role's
 routing entry in the cabinet says what runs it. `stand-in` runs a script of the

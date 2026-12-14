@@ -19,6 +19,12 @@ scenario file. Each entry is a closed object with all of these fields:
 * `change_place`: a boolean. True writes `built.txt` ("built" and a newline) in the request's place
   and makes a new closing commit there with a fixture-only identity.
 
+An entry may also hold the optional key `tokens`, an object with any of `in`, `out`, `cached` and `omit`.
+Each of `in`, `out` and `cached` sets the record's `executor_driver.tokens_in`, `tokens_out` or
+`tokens_cached`: null writes the state `none`, any other JSON value is written as it is under the state
+`value` (so a test can send a bool, text or a decimal). `omit` is a list of `in`, `out` and `cached`
+whose pair is left out of the record. Without the key the template's pairs stay as they are.
+
 What each mode does, after the checks below:
 
 * `record`: write the kept files and the record; exit 0.
@@ -56,6 +62,7 @@ from pathlib import Path
 REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 MODES = ("record", "no-record", "bad-json", "wait")
 FIELDS = ("sample", "mode", "exit_code", "stdout", "stderr", "statement", "change_place")
+TOKEN_KEYS = {"in": "tokens_in", "out": "tokens_out", "cached": "tokens_cached"}  # the `tokens` key's names, and the receipt's
 EXECUTORS = ("command", "codex")
 KINDS = ("plain", "statement_in_closing_call", "statement_in_notice")
 SCENARIO_SETTING = "PICK_TEST_SHUTTLE_SCENARIO"
@@ -89,8 +96,8 @@ def validate_scenario(scenario: object, samples: "set[str] | frozenset[str]") ->
         where = f"scenario entry {index}"
         if not isinstance(entry, dict):
             return f"{where} is not an object"
-        if set(entry) != set(FIELDS):
-            return f"{where} must hold exactly the fields {', '.join(FIELDS)}"
+        if not set(FIELDS) <= set(entry) <= {*FIELDS, "tokens"}:
+            return f"{where} must hold exactly the fields {', '.join(FIELDS)}, and may hold tokens"
         if not isinstance(entry["sample"], str) or entry["sample"] not in samples:
             return f"{where}: sample is not the name of a pinned sample"
         if entry["mode"] not in MODES:
@@ -104,6 +111,19 @@ def validate_scenario(scenario: object, samples: "set[str] | frozenset[str]") ->
             return f"{where}: statement is not null or an object"
         if type(entry["change_place"]) is not bool:
             return f"{where}: change_place is not a boolean"
+        if "tokens" in entry:
+            problem = _tokens_problem(entry["tokens"])
+            if problem:
+                return f"{where}: {problem}"
+    return None
+
+
+def _tokens_problem(tokens: object) -> str | None:
+    if not isinstance(tokens, dict) or not set(tokens) <= {*TOKEN_KEYS, "omit"}:
+        return f"tokens is not an object holding only {', '.join((*TOKEN_KEYS, 'omit'))}"
+    omit = tokens.get("omit", [])
+    if not isinstance(omit, list) or any(name not in TOKEN_KEYS for name in omit):
+        return f"tokens.omit is not a list of {', '.join(TOKEN_KEYS)}"
     return None
 
 
@@ -164,6 +184,15 @@ def statement_bytes(statement: dict) -> bytes:
         return json.dumps(statement).encode("ascii")
 
 
+def _put_tokens(group: dict, tokens: dict) -> None:
+    """Set or leave out the token pairs of the receipt's `executor_driver` group, as the entry's `tokens` says."""
+    for key, name in TOKEN_KEYS.items():
+        if key in tokens:
+            group[name] = _pair(tokens[key])
+        if key in tokens.get("omit", []):
+            del group[name]
+
+
 def build_record(template: dict, request: dict, entry: dict, before: str, after: str, change: tuple[int, int]) -> tuple[dict, dict[str, bytes]]:
     """The outcome record and the kept files (name to bytes) for a `record` run, from values.
 
@@ -187,6 +216,7 @@ def build_record(template: dict, request: dict, entry: dict, before: str, after:
     for field, key in (("standard_output_kept", "standard_output"), ("standard_error_kept", "standard_error")):
         name = names[key]
         execution[field] = _pair({"kept_at": f"{folder}/{name}", "hash": sha256_bytes(kept[name])})
+    _put_tokens(record["receipt"]["executor_driver"], entry.get("tokens", {}))
     shape = request.get("statement_shape")
     executor["statement_shape_hash"] = _pair(None if shape is None else shape_hash(shape))
     statement = entry["statement"]

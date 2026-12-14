@@ -113,6 +113,15 @@ class TheDecisions(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 self.assertIsNotNone(harness.check_scenario(wrong, samples))
 
+    def test_the_optional_tokens_key_is_accepted_only_as_its_shape(self):
+        samples = harness.sample_names()
+        for good in ({}, {"in": 120, "out": None, "cached": "7"}, {"in": True, "omit": ["out", "cached"]}):
+            with self.subTest(good=good):
+                self.assertIsNone(harness.check_scenario([entry(tokens=good)], samples))
+        for wrong in ([], "x", {"other": 1}, {"omit": "in"}, {"omit": ["total"]}, {"omit": [1]}, None):
+            with self.subTest(wrong=wrong):
+                self.assertIsNotNone(harness.check_scenario([entry(tokens=wrong)], samples))
+
 
 class TheFixture(Base):
     def test_two_clean_checkouts_with_readable_heads_and_the_given_files(self):
@@ -228,6 +237,37 @@ class TheStandIn(Base):
         record = json.loads((records / "slugify-r07.outcome.json").read_text(encoding="utf-8"))
         self.assertEqual({k: record["header"][k] for k in ("request_id", "kind", "thread", "round")},
                          {"request_id": "slugify-r07", "kind": "statement_in_notice", "thread": "slugify", "round": 7})
+
+    def counts(self, **more):
+        """The `executor_driver` group the stand-in writes for an entry, and the counts the core reads from that record."""
+        fixture = self.fixture([entry(**more)])
+        document = self.document(self.place())
+        self.assertEqual(self.run_stand_in(fixture, document), (0, "", ""))
+        data = (self.records(document) / "item-r01.outcome.json").read_bytes()
+        result = core.judge_record(data).result
+        return json.loads(data)["receipt"]["executor_driver"], (result.tokens_in, result.tokens_out, result.tokens_cached)
+
+    def test_the_tokens_key_sets_the_receipts_counts(self):
+        group, read = self.counts(tokens={"in": 120, "out": 30, "cached": 80})
+        self.assertEqual(read, (120, 30, 80))
+        self.assertEqual(group["tokens_in"], {"state": "value", "value": 120})
+
+    def test_a_count_sent_as_null_is_state_none_and_any_other_value_is_sent_as_it_is(self):
+        group, read = self.counts(tokens={"in": None, "out": "7", "cached": True})
+        self.assertEqual(group["tokens_in"], {"state": "none", "value": None})
+        self.assertEqual((group["tokens_out"], group["tokens_cached"]), ({"state": "value", "value": "7"}, {"state": "value", "value": True}))
+        self.assertEqual(read, (None, None, None))
+
+    def test_omit_leaves_a_pair_out_and_a_count_not_named_keeps_the_templates_state(self):
+        group, read = self.counts(tokens={"in": 5, "omit": ["cached"]})
+        self.assertNotIn("tokens_cached", group)
+        self.assertEqual(group["tokens_out"], {"state": "none", "value": None})
+        self.assertEqual(read, (5, None, None))
+
+    def test_an_entry_without_the_key_keeps_the_templates_states(self):
+        group, read = self.counts()
+        self.assertEqual([group[name]["state"] for name in ("tokens_in", "tokens_out", "tokens_cached")], ["none"] * 3)
+        self.assertEqual(read, (None, None, None))
 
     def test_kept_files_are_written_under_records_and_the_record_hashes_their_bytes(self):
         fixture = self.fixture([entry(stdout="é out\n", stderr="err", statement={"verdict": "fix", "n": "é"}, sample="statement_in_closing_call-ended-by-itself")])

@@ -327,6 +327,24 @@ class TheDocumentsFacts(unittest.TestCase):
         for entry in self.full()["runs"]:
             self.assertEqual(entry["reading"] is not None, entry["phase"] in ("fact", "check"), entry["name"])
 
+    def test_pick_outcome_each_run_carries_the_token_counts_of_its_result(self):
+        calls = passing(JUDGE_AT)
+        counts = dict(tokens_in=120, tokens_out=30, tokens_cached=80)
+        res = result(0, commit_before=SHA[ROLE_AT], commit_after=SHA[ROLE_AT + 1], **counts)
+        calls[ROLE_AT] = (accepted(run_id(ROLE_AT + 1), res, "standard output", "standard error"), None, None)
+        calls.append((accepted(run_id(JUDGE_AT + 1), judge_result("pass"), "statement"), None, None))
+        document = valid(self, assemble(drive(calls)))
+        for index, entry in enumerate(document["runs"]):
+            seen = [entry["observed"].get(name, "absent") for name in ("tokens_in", "tokens_out", "tokens_cached")]
+            self.assertEqual(seen, [120, 30, 80] if index == ROLE_AT else [None, None, None], entry["name"])
+
+    def test_pick_outcome_a_run_with_no_record_or_a_refused_record_has_null_counts(self):
+        refused = shuttle.refused_verdict(shuttle.RecordRefused(shuttle.NOT_JSON, "the record is not JSON"))
+        for label, verdict in (("record refused", refused), ("no record", accepted(run_id(2), result(None, "no_record")))):
+            with self.subTest(label=label):
+                observed = valid(self, assemble(early(STEP_AT, verdict)))["runs"][1]["observed"]
+                self.assertEqual([observed.get(name, "absent") for name in ("tokens_in", "tokens_out", "tokens_cached")], [None, None, None])
+
     def test_pick_outcome_a_role_is_null_when_the_call_is_a_command(self):
         for entry in self.full()["runs"]:
             self.assertEqual(entry["role"] is None, entry["by"] == "command", entry["name"])
