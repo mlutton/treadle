@@ -407,6 +407,27 @@
                 "kind": "text",
                 "nullable": true,
                 "about": "Shuttle's word for the statement, or null."
+              },
+              {
+                "name": "tokens_in",
+                "kind": "integer",
+                "at_least": 0,
+                "nullable": true,
+                "about": "The input tokens Shuttle's receipt gives for this run, cached tokens included, copied and never summed. Null when the receipt has no value for it (a command run, a run with no record or a refused record) or a value Treadle does not take (not a whole number from 0 to 2**53)."
+              },
+              {
+                "name": "tokens_out",
+                "kind": "integer",
+                "at_least": 0,
+                "nullable": true,
+                "about": "The output tokens Shuttle's receipt gives for this run, copied and never summed. Null when the receipt has no value for it (a command run, a run with no record or a refused record) or a value Treadle does not take (not a whole number from 0 to 2**53)."
+              },
+              {
+                "name": "tokens_cached",
+                "kind": "integer",
+                "at_least": 0,
+                "nullable": true,
+                "about": "The cached input tokens Shuttle's receipt gives for this run, copied and never summed. Null when the receipt has no value for it (a command run, a run with no record or a refused record) or a value Treadle does not take (not a whole number from 0 to 2**53)."
               }
             ],
             "about": "What Shuttle's record and the place show."

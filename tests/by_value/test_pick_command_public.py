@@ -400,6 +400,57 @@ class Committed(Base):
         self.ended("fix", 1)
 
 
+class TokenCounts(Base):
+    """A role step's counts reach the committed outcome, and a count Treadle will not take is null."""
+
+    BUILDER = {**ENTRY, "script": "builder.py", "model": "other-model", "time_limit_seconds": 600}
+    CLAIM = {"summary": "All done.", "evidence": [], "remaining_work": []}
+
+    def build(self, tokens=None):
+        """Run a pick of one role step, one check and the judge; the committed outcome's runs, by their names."""
+        cabinet = {**CABINET, "routing.json": json.dumps({"version": 1, "roles": {"judge": ENTRY, "builder": self.BUILDER}}).encode(),
+                   "roles/builder/what.md": b"build\n", "models/other-model/words.md": b"other words\n"}
+        document = item(check=True)
+        document["steps"] = [{"name": "build", "command": None, "role": "builder", "time_limit_seconds": 45}]
+        built = ran("statement_in_closing_call-ended-by-itself", statement=self.CLAIM)
+        built["change_place"] = True
+        if tokens is not None:
+            built["tokens"] = tokens
+        folder = self.base / "world"
+        folder.mkdir()
+        self.fixture = harness.make_pick_fixture(
+            folder, json.dumps(document).encode(), cabinet, {**SUPPORT, "builder.py": b"print('builder')\n"}, [built, ran(), judged()],
+            {"PATH": os.environ["PATH"]},
+        )
+        (folder / "fixture").mkdir()
+        (folder / "fixture/file.txt").write_text("one\n")
+        code, out, errors = self.command(["pick", str(self.fixture.item)])
+        self.assertEqual(code, 0, errors)
+        outcome = out.strip()
+        self.outcome_path = self.fixture.ledger / outcome
+        return {run["name"]: run["observed"] for run in json.loads(self.outcome_path.read_text(encoding="utf-8"))["runs"]}
+
+    def counts(self, observed):
+        return [observed[name] for name in ("tokens_in", "tokens_out", "tokens_cached")]
+
+    def test_pick_public_the_builders_counts_are_in_the_outcome_and_a_command_runs_are_null(self):
+        runs = self.build({"in": 120, "out": 30, "cached": 80})
+        self.assertEqual(self.counts(runs["build"]), [120, 30, 80])
+        self.assertEqual(self.counts(runs["check"]), [None, None, None])
+        checked = subprocess.run(
+            [sys.executable, "-B", "-m", "treadle", "validate", "outcome", str(self.outcome_path)],
+            cwd=self.fixture.treadle, env=self.fixture.environ, capture_output=True, text=True, timeout=harness.COMMAND_TIMEOUT_SECONDS,
+        )
+        self.assertEqual((checked.returncode, checked.stdout.strip()), (0, "valid"), checked.stderr)
+
+    def test_pick_public_a_count_that_is_not_taken_is_null_and_the_pick_ends_as_before(self):
+        runs = self.build({"in": "7", "omit": ["out"], "cached": 80})
+        self.assertEqual(self.counts(runs["build"]), [None, None, 80])
+
+    def test_pick_public_a_pick_with_no_counts_sent_has_null_counts(self):
+        self.assertEqual(self.counts(self.build()["build"]), [None, None, None])
+
+
 class BrokenStreams(Base):
     def broken(self, redirect="", **streams):
         """The command with the given streams (default: pipes), under `sh` with `redirect` after its argument list."""

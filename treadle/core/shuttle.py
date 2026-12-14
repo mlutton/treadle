@@ -35,6 +35,8 @@ from treadle.core import ledger, state_folder
 
 ACCEPTED_RECORD_VERSION = 17
 ACCEPTED_INPUT_VERSION = 4
+# The most a token count may be and still be taken: Shuttle's own bound (`shuttle/core/tokens.py`, `MOST`).
+MOST_TOKENS = 2**53
 # The key of an outcome document that names the record version this module reads (its value is
 # ACCEPTED_RECORD_VERSION); the other modules write it by this name.
 OUTCOME_ACCEPTED_VERSION_KEY = "record_version_accepted"
@@ -164,6 +166,9 @@ class Result:
     output_tail: str = ""
     stopped_by_cap: bool = False  # Treadle stopped Shuttle at the cap; the record, if any, is what Shuttle left
     everything_stopped: bool | None = None  # the record's `ending.everything_stopped`: True or False as it says, None when it gives no value
+    tokens_in: int | None = None  # the receipt's token counts for the run, each a whole number from 0 to MOST_TOKENS, else None
+    tokens_out: int | None = None
+    tokens_cached: int | None = None
 
 
 def ended_normally(result: Result) -> bool:
@@ -438,6 +443,22 @@ def _pair(group: dict, name: str, types: tuple, where: str):
     return value
 
 
+def _count(receipt: dict, name: str) -> int | None:
+    """One token count of the receipt's `executor_driver` group, or None.
+
+    Taken only when its state is `value` and the value is a whole number (not a bool, not a decimal) from 0
+    to `MOST_TOKENS`. Anything else, a group or pair that is missing included, is None and never a refusal:
+    the counts are information, and no decision rests on them."""
+    group = receipt.get("executor_driver")
+    pair = group.get(name) if isinstance(group, dict) else None
+    if not isinstance(pair, dict) or pair.get("state") != "value":
+        return None
+    value = pair.get("value")
+    if type(value) is not int or not 0 <= value <= MOST_TOKENS:
+        return None
+    return value
+
+
 def _group(receipt: dict, name: str) -> dict:
     group = receipt.get(name)
     if not isinstance(group, dict):
@@ -507,6 +528,9 @@ def judge_record(data: bytes, record_path: str | None = None, sent: Call | None 
         reference_hashes=_pair(execution, "reference_hashes", (dict,), "execution"),
         statement_state=_pair(executor, "statement_state", (str,), "executor"),
         statement_shape_hash=_pair(executor, "statement_shape_hash", (str,), "executor"),
+        tokens_in=_count(receipt, "tokens_in"),
+        tokens_out=_count(receipt, "tokens_out"),
+        tokens_cached=_count(receipt, "tokens_cached"),
     )
     if sent is not None:
         _refuse_other_shape(result, sent)
