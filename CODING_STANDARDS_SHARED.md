@@ -8,13 +8,15 @@ The Design section is read before building: a builder's brief points at it and t
 
 - **Functional core.** Every decision lives in a pure function: its arguments are its only inputs and its return value is its only effect. "May this note be created?" is a decision. Files, the clock, the environment, the network and processes belong to the shell.
 - **Humble object.** The code that touches the world (parsing arguments, reading and writing files, running git, printing, exiting) is a thin shell around the core. It gathers the facts, hands them to the core, and acts on the answer. A decision found in the shell moves to the core.
+- **Time is an event and a value.** A timer only fires: it carries nothing and calls one function. That function reads the state as it is now, takes the present time as an argument, and decides what is due. Nothing counts firings or remembers the last one, so a missed or repeated firing changes nothing. Test the decision by value with a given time; of the timer, test only that it calls the function.
 - **Fail closed.** A guard that cannot establish the fact it guards on refuses. A refusal is one line on standard error that names what was not done, what could not be established, and what would fix it. A guard that sorts a known set of cases (git statuses, file modes, allowed repositories) names the cases it lets through and refuses the rest; a case it does not recognise is refused, never passed. A guard over open input, such as a command line, names what it refuses; when it cannot read the input it may let it through instead of refusing, and its documentation says which way it fails.
 - **One meaning per exit code.** Each code a script returns means one thing, and the script's docstring lists them.
 - **Verification place.** The ticket or brief for a change says where its evidence will be re-run: the place the work will actually run, or a similar place when the ticket says why that is enough. The choice is made at design, from the size of the change and what a failure could damage. Before merge, someone other than the builder re-runs the evidence there and reports the suite's last line.
 
 ## Tests
 
-- **Behaviour only.** The core is tested by value. The shell is tested through the command line, running the real file, its failure paths included. A test asserts what a caller can see: output, exit code, files.
+- **Behaviour only.** The core is tested by value. The shell is tested through the command line, running the real file, its failure paths included. A test asserts what a caller can see: output, exit code, files. How many real-process tests there are, and what they prove: **In-process by table**.
+- **In-process by table.** A decision (a pure function of its input, such as a row's verdict or an allow-or-refuse answer) is tested in-process: one table of cases, run in one process, each case compared with its expected answer. Tests that start a real process are few, one per path through the shell, and prove the wiring. This does not loosen **Behaviour only**: the shell is still tested by running the real file, its failure paths included.
 - **Red first.** Each new test of changed behaviour fails on the base commit, and the reviewer runs it there and sees it fail. A test that pins unchanged behaviour says so in its name or docstring.
 
 ## Changes
