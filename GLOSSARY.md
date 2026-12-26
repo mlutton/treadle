@@ -1,6 +1,6 @@
 # Treadle
 
-The words for what Treadle takes, does and records. They are Treadle's own: another unit may use the same word for something else. Definitions follow the version 1 shapes (`treadle/data/item-1.json`, `outcome-1.json`) and the code. "Design; not yet built" marks what the shapes or Treadle's own text describe and no code here does yet. In particular, no code runs a pick yet.
+The words for what Treadle takes, does and records. They are Treadle's own: another unit may use the same word for something else. Definitions follow the version 1 shapes (`treadle/data/item-1.json`, `outcome-1.json`) and the code.
 
 ## Language
 
@@ -35,7 +35,7 @@ A command to be run after the steps, written in the item or inherited by it from
 Something the work must meet, as the item writes it: a name, what is given, when, then, and the test that pins it.
 
 **Judge**:
-The role that gives a verdict on a pick, in the pick's last run, once every starting fact is met, every step has exited 0 and every check has run to its end; a failed check still goes to the judge. The shapes hold its verdict; running it is design; not yet built.
+The role that gives a verdict on a pick, in the pick's last run, once every starting fact is met, every step has exited 0 and every check has run to its end; a failed check still goes to the judge. The shapes hold its verdict; `python3 -m treadle pick` runs the judge.
 _Not the same as_: middle-path's Judge, which is a fresh session that settles one disputed finding.
 
 **Verdict**:

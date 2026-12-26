@@ -20,6 +20,15 @@ python3 -m treadle validate item samples/slugify/item.json
 
 To execute an item, the [pick guide](docs/picks.md) describes the required settings, how to select a stand-in or a paid Codex role, and where to find the outcome. The item and outcome formats are versioned and still evolving.
 
+## Commands
+
+Each is run as `python3 -m treadle <command>`.
+
+- `validate` checks that an item or outcome file has its shape ([local commands](docs/implementation.md#local-commands)).
+- `place` makes a fresh Git place from a version 0 item's fixture ([local commands](docs/implementation.md#local-commands)).
+- `pick` runs one pick of an item and commits its outcome ([the pick command](docs/picks.md#the-pick-command)).
+- `rule` is the owner's ruling, typed at a terminal, that frees a held line of work ([ruling on a held line](docs/picks.md#ruling-on-a-held-line)).
+
 ## Read further
 
 | Question | Where to look |
