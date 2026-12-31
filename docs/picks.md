@@ -13,6 +13,10 @@ Before running an item, choose the programs that will do the work and the locati
 | `TREADLE_LEDGER` | The private Git history of items, outcomes and rulings |
 | `TREADLE_STATE` | Working copies, locks and bulk evidence |
 
+The cabinet's layout and the fields of `routing.json` are described under [Calling Shuttle and routing roles](implementation.md#calling-shuttle-and-routing-roles). The repository holds no ready-made cabinet: the `routing.json` under `experiments/` has an older format that `pick` refuses.
+
+Treadle reads Shuttle record version 17 and no other. A newer Shuttle that writes a later version has its record refused, and nothing checks this before the run. The tests hold Treadle to Shuttle's contract at commit [`7e30801`](https://github.com/mlutton/shuttle/tree/7e30801f96611b76cc9d9b7a67b36a61389818e7).
+
 ## The pick command
 
 ```
