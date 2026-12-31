@@ -10,6 +10,8 @@ The [slugify item](samples/slugify/item.json) asks a builder to turn `Hello Worl
 
 Each fact, step, check and judge call runs through [Shuttle](https://github.com/mlutton/shuttle), which records what happened in that one run. Treadle decides what runs next and keeps the history across runs. A fix can produce a linked follow-up item. Starting that item takes a new pick.
 
+Treadle reads Shuttle record version 17 and no other. A newer Shuttle that writes a later version has its record refused, and nothing checks this before the run. The tests hold Treadle to Shuttle's contract at commit [`7e30801`](https://github.com/mlutton/shuttle/tree/7e30801f96611b76cc9d9b7a67b36a61389818e7).
+
 ## Try the sample
 
 Treadle supports Python 3.12, 3.13 and 3.14 and uses the standard library. From the checkout, this command reads the item and prints `valid` without starting a pick.
@@ -17,6 +19,8 @@ Treadle supports Python 3.12, 3.13 and 3.14 and uses the standard library. From 
 ```sh
 python3 -m treadle validate item samples/slugify/item.json
 ```
+
+The slugify sample cannot be picked with a stand-in, because it names no support folder to hold a stand-in's script. Picking it as written needs the builder and the judge routed to Codex, a paid model. The other samples are version 0 items, which `pick` refuses.
 
 To execute an item, the [pick guide](docs/picks.md) describes the required settings, how to select a stand-in or a paid Codex role, and where to find the outcome. The item and outcome formats are versioned and still evolving.
 
